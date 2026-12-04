@@ -1,52 +1,46 @@
 'use client';
-import React from 'react';
-import { useRouter } from 'next/navigation';
+
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
+
 import { useAuth } from '@/hooks/useAuth';
+import Reveal from '@/components/shared/Reveal';
+import { buttonClasses } from '@/components/ui/Button';
+
+const steps = [
+  { n: '01', title: 'Guarda lugares', text: 'Marca sitios del mapa y encuéntralos después, aun sin señal.' },
+  { n: '02', title: 'Elige una ruta', text: 'Sigue un itinerario oficial con horarios y paradas.' },
+  { n: '03', title: 'Viaja tranquilo', text: 'Lo que cambies offline se sincroniza al volver la conexión.' },
+];
 
 export default function FavoritosCTA() {
-  const router = useRouter();
   const { user, loading } = useAuth();
-
-  const handleClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (loading) return;
-    if (user) return router.push('/itinerary');
-    return router.push('/login');
-  };
+  const href = !loading && user ? '/itinerary' : '/register';
 
   return (
-    <section className="py-24 bg-slate-900 text-slate-100 border-t border-slate-800">
-      <div className="max-w-5xl mx-auto px-6 lg:px-8 text-center bg-slate-950 py-16 rounded-3xl border border-slate-800 shadow-2xl relative overflow-hidden">
-        
-        <div className="absolute inset-0 bg-linear-to-r from-sky-500/5 via-transparent to-sky-500/5 pointer-events-none"></div>
-
-        <div className="relative z-10 max-w-2xl mx-auto">
-          <span className="text-sky-400 font-semibold tracking-widest text-xs uppercase block mb-3">
-            Empieza a Viajar
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white mb-4">
-            ¿Listo para planear tu viaje por los <span className="text-sky-400">60 municipios</span>?
-          </h2>
-          <p className="text-slate-300 text-base md:text-lg mb-6 leading-relaxed">
-            Guarda tus lugares favoritos por temporada y arma un itinerario personalizado para tu próxima visita de forma rápida y sencilla.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
-            <div>
-              <h4 className="text-sm text-sky-300 font-semibold">Guardar favoritos</h4>
-              <p className="text-slate-400 text-sm">Marca sitios por temporada y recupéralos cuando planifiques.</p>
-            </div>
-            <div>
-              <h4 className="text-sm text-sky-300 font-semibold">Crear itinerarios</h4>
-              <p className="text-slate-400 text-sm">Organiza rutas diarias y tiempos estimados para cada parada.</p>
-            </div>
-            <div>
-              <h4 className="text-sm text-sky-300 font-semibold">Compartir y colaborar</h4>
-              <p className="text-slate-400 text-sm">Comparte tu plan con amigos o guarda versiones para futuras visitas.</p>
-            </div>
+    <section className="border-t border-white/[0.06]">
+      <div className="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
+        <Reveal className="grid gap-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20">
+          <div>
+            <h2 className="font-display text-4xl leading-tight text-slate-50 sm:text-5xl">
+              ¿Listo para planear tu próxima visita?
+            </h2>
+            <Link href={href} className={buttonClasses('primary', 'lg', 'group mt-10')}>
+              {!loading && user ? 'Ver itinerarios' : 'Empezar gratis'}
+              <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+            </Link>
           </div>
-        </div>
 
+          <ol className="grid gap-10 sm:grid-cols-3 sm:gap-8">
+            {steps.map((step) => (
+              <li key={step.n}>
+                <span className="font-mono text-xs text-slate-600">{step.n}</span>
+                <p className="mt-4 text-[15px] font-medium text-slate-100">{step.title}</p>
+                <p className="mt-2 text-sm leading-relaxed text-slate-500">{step.text}</p>
+              </li>
+            ))}
+          </ol>
+        </Reveal>
       </div>
     </section>
   );

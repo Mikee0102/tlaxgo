@@ -1,14 +1,22 @@
-"use client";
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+'use client';
+
+import { useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowUpRight } from 'lucide-react';
+
+import Reveal from '@/components/shared/Reveal';
+import { cn } from '@/lib/cn';
 
 type CategoriaKey = 'todos' | 'naturaleza' | 'cultura' | 'aventura';
 
 interface Destino {
   id: number;
   nombre: string;
-  categoria: CategoriaKey;
+  categoria: Exclude<CategoriaKey, 'todos'>;
   region: string;
+  busqueda: string;
   descripcion: string;
   imagen: string;
 }
@@ -19,144 +27,145 @@ const destinosData: Destino[] = [
     nombre: 'Santuario de las Luciérnagas',
     categoria: 'naturaleza',
     region: 'Nanacamilpa',
-    descripcion: 'Un espectáculo natural único donde los bosques de coníferas se iluminan por miles de luciérnagas durante el verano.',
+    busqueda: 'Nanacamilpa',
+    descripcion: 'Bosques de coníferas que se iluminan con miles de luciérnagas durante el verano.',
     imagen: '/luciernagas.jpg',
   },
   {
     id: 2,
-    nombre: 'Huamantla y su Tradición',
+    nombre: 'Huamantla y su tradición',
     categoria: 'cultura',
     region: 'Huamantla',
-    descripcion: 'Pueblo Mágico reconocido por sus hermosos alfombrados de aserrín y la tradicional noche que nadie duerme.',
+    busqueda: 'Huamantla',
+    descripcion: 'Pueblo Mágico de alfombras de aserrín y la noche que nadie duerme.',
     imagen: '/huamantla.jpg',
   },
   {
     id: 3,
-    nombre: 'Haciendas Pulqueras de Tlaxco',
+    nombre: 'Haciendas pulqueras de Tlaxco',
     categoria: 'aventura',
     region: 'Tlaxco',
-    descripcion: 'Recorridos históricos entre arquitectura colonial, degustación de pulque artesanal y paisajes boscosos de altura.',
+    busqueda: 'Tlaxco',
+    descripcion: 'Arquitectura colonial, pulque artesanal y paisajes boscosos de altura.',
     imagen: '/tlaxco.jpg',
   },
   {
     id: 4,
-    nombre: 'Zona Arqueológica Cacaxtla',
+    nombre: 'Zona arqueológica de Cacaxtla',
     categoria: 'cultura',
     region: 'Nativitas',
-    descripcion: 'Impresionantes murales prehispánicos de colores originales que narran la historia militar y mitológica de la región.',
+    busqueda: 'Natívitas',
+    descripcion: 'Murales prehispánicos que conservan sus colores originales.',
     imagen: '/cacaxtla.jpg',
   },
   {
     id: 5,
-    nombre: 'La Malinche (Matlalcueye)',
+    nombre: 'La Malinche',
     categoria: 'naturaleza',
-    region: 'Centro / Huamantla',
-    descripcion: 'Parque Nacional ideal para el ecoturismo, senderismo de montaña y campamentos rodeados de bosques.',
+    region: 'Centro · Huamantla',
+    busqueda: 'Malinche',
+    descripcion: 'Parque nacional para senderismo de montaña y campamentos entre bosques.',
     imagen: '/malinche.jpg',
   },
   {
     id: 6,
-    nombre: 'Ixtenco y el Maíz Nativo',
+    nombre: 'Ixtenco y el maíz nativo',
     categoria: 'cultura',
     region: 'Ixtenco',
-    descripcion: 'Último bastión de la cultura Otomí, famoso por sus cuadros elaborados con semillas y granos ancestrales.',
+    busqueda: 'Ixtenco',
+    descripcion: 'Último bastión otomí, famoso por sus cuadros hechos con semillas.',
     imagen: '/ixtenco.jpg',
   },
 ];
 
 const categorias: { key: CategoriaKey; label: string }[] = [
-  { key: 'todos', label: '✨ Todos los Lugares' },
-  { key: 'naturaleza', label: '🌲 Naturaleza' },
-  { key: 'cultura', label: '🏛️ Cultura & Tradición' },
-  { key: 'aventura', label: '⛰️ Aventura' },
+  { key: 'todos', label: 'Todos' },
+  { key: 'naturaleza', label: 'Naturaleza' },
+  { key: 'cultura', label: 'Cultura' },
+  { key: 'aventura', label: 'Aventura' },
 ];
 
 export default function Lugares() {
   const [filtro, setFiltro] = useState<CategoriaKey>('todos');
-  const router = useRouter();
 
-  const handleNavigate = (event: React.MouseEvent, _path: string) => {
-    event.preventDefault();
-    router.push('/login');
-  };
-
-  const destinosFiltrados = filtro === 'todos' 
-    ? destinosData 
-    : destinosData.filter((d) => d.categoria === filtro);
+  const destinos = filtro === 'todos' ? destinosData : destinosData.filter((d) => d.categoria === filtro);
 
   return (
-    <section id="destinos" className="py-24 bg-slate-900 text-slate-100">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8">
-        
-        <div className="flex flex-col items-center justify-center mb-16 gap-4 text-center">
-          <div className="w-full md:max-w-2xl">
-            <span className="text-sky-400 font-semibold tracking-widest text-xs uppercase block mb-3 text-center">
-              Descubre el Corazón de México
-            </span>
-            <h2
-              onClick={() => router.push('/login')}
-              role="button"
-              aria-label="Ir a iniciar sesión"
-              className="text-4xl md:text-5xl font-extrabold tracking-tight text-white cursor-pointer text-center"
-            >
-              Destinos Imperdibles de <span className="text-sky-400">Tlaxcala</span>
+    <section id="destinos" className="scroll-mt-20 border-t border-white/[0.06]">
+      <div className="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
+        <div className="flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
+          <Reveal className="max-w-xl">
+            <p className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-slate-500">Destinos</p>
+            <h2 className="font-display text-4xl leading-tight text-slate-50 sm:text-5xl">
+              Lugares que no te puedes perder.
             </h2>
+          </Reveal>
+
+          <div role="tablist" aria-label="Filtrar destinos" className="flex gap-1 rounded-full border border-white/[0.07] p-1">
+            {categorias.map((cat) => {
+              const active = filtro === cat.key;
+              return (
+                <button
+                  key={cat.key}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFiltro(cat.key)}
+                  className={cn(
+                    'relative rounded-full px-4 py-1.5 text-[13px] transition-colors duration-200 cursor-pointer',
+                    active ? 'text-slate-950' : 'text-slate-400 hover:text-slate-100'
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="lugares-tab"
+                      className="absolute inset-0 rounded-full bg-slate-100"
+                      transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                    />
+                  )}
+                  <span className="relative">{cat.label}</span>
+                </button>
+              );
+            })}
           </div>
-          <p className="text-slate-300 max-w-2xl text-sm md:text-base leading-relaxed text-center">
-            Sumérgete en la magia de nuestros municipios. Experiencias diseñadas para conectar con la historia, el arte y los paisajes naturales.
-          </p>
         </div>
 
-        <div className="flex flex-wrap justify-center items-center gap-3 mb-12 border-b border-slate-800 pb-6">
-          {categorias.map((cat) => (
-            <button
-              key={cat.key}
-              onClick={() => setFiltro(cat.key)}
-              className={`px-5 py-2.5 rounded-full text-sm font-medium transition-all duration-300 ${
-                filtro === cat.key
-                  ? 'bg-sky-500 text-slate-950 font-bold shadow-lg shadow-sky-500/20'
-                  : 'bg-slate-800/60 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {destinosFiltrados.map((item) => (
-            <div 
-              key={item.id}
-              className="group relative bg-slate-950 rounded-3xl overflow-hidden border border-slate-800 hover:border-sky-500/50 transition-all duration-500 flex flex-col"
-            >
-              <div className="relative h-72 w-full overflow-hidden bg-slate-900">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img 
-                  src={item.imagen} 
-                  alt={item.nombre} 
-                  loading="lazy"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out opacity-90"
-                />
-                <div className="absolute inset-0 bg-linear-to-t from-slate-950 via-slate-950/20 to-transparent"></div>
-                <span className="absolute top-4 left-4 bg-slate-900/80 backdrop-blur-md text-sky-400 border border-slate-700/50 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider">
-                  {item.region}
-                </span>
-              </div>
-
-              <div className="p-8 flex flex-col grow justify-between">
-                <div>
-                  <h3 className="text-2xl font-bold text-white group-hover:text-sky-400 transition-colors mb-3">
-                    {item.nombre}
-                  </h3>
-                  <p className="text-slate-300 text-sm leading-relaxed">
-                    {item.descripcion}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
+        <motion.div layout className="mt-14 grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          <AnimatePresence mode="popLayout" initial={false}>
+            {destinos.map((item) => (
+              <motion.article
+                key={item.id}
+                layout
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <Link href={`/explore?q=${encodeURIComponent(item.busqueda)}`} className="group block">
+                  <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-slate-900">
+                    <Image
+                      src={item.imagen}
+                      alt={item.nombre}
+                      fill
+                      sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                      className="object-cover transition-transform duration-[1200ms] ease-out-soft group-hover:scale-[1.03]"
+                    />
+                  </div>
+                  <div className="mt-5 flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-xs text-slate-500">{item.region}</p>
+                      <h3 className="mt-1 text-lg font-medium text-slate-100">{item.nombre}</h3>
+                      <p className="mt-2 text-sm leading-relaxed text-slate-500">{item.descripcion}</p>
+                    </div>
+                    <ArrowUpRight
+                      className="mt-5 h-4 w-4 shrink-0 text-slate-600 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-sky-300"
+                      strokeWidth={1.75}
+                    />
+                  </div>
+                </Link>
+              </motion.article>
+            ))}
+          </AnimatePresence>
+        </motion.div>
       </div>
     </section>
   );

@@ -1,78 +1,47 @@
-'use client';
-import React from 'react';
+import { CalendarDays, Map, Route, WifiOff } from 'lucide-react';
+import Reveal from '@/components/shared/Reveal';
 
-interface Feature {
-  id: number;
-  icon: string;
-  title: string;
-  description: string;
-}
-
-const featuresData: Feature[] = [
+const features = [
   {
-    id: 1,
-    icon: '🗺️',
-    title: 'Mapas Interactivos y GPS',
-    description: 'Ubica en tiempo real los 60 municipios de Tlaxcala con rutas optimizadas para llegar sin contratiempos a cada destino.',
+    icon: Map,
+    title: 'Un mapa de todo el estado',
+    description: 'Museos, templos, miradores, comida y hospedaje de los 60 municipios, con indicaciones para llegar.',
   },
   {
-    id: 2,
-    icon: '🌟',
-    title: 'Experiencias Personalizadas',
-    description: 'Filtra atracciones según tus intereses: ecoturismo, historia, tradiciones, gastronomía o aventura extrema.',
+    icon: Route,
+    title: 'Rutas día por día',
+    description: 'Itinerarios oficiales con horarios y paradas, listos para guardar y seguir a tu ritmo.',
   },
   {
-    id: 3,
-    icon: '📅',
-    title: 'Agenda Cultural Actualizada',
-    description: 'No te pierdas ninguna festividad, feria patronal, noche de luciérnagas o eventos estacionales en todo el estado.',
+    icon: CalendarDays,
+    title: 'Ferias y temporadas',
+    description: 'Cuándo ir a cada municipio: ferias patronales, luciérnagas, carnavales y la mejor época del año.',
   },
   {
-    id: 4,
-    icon: '🏨',
-    title: 'Directorio Local Verificado',
-    description: 'Encuentra fácilmente los mejores hoteles, cabañas, restaurantes tradicionales y guías turísticos certificados.',
+    icon: WifiOff,
+    title: 'Funciona sin señal',
+    description: 'Los lugares y tus favoritos se guardan en el teléfono. Lo que cambies offline se sube al reconectar.',
   },
 ];
 
 export default function Features() {
   return (
-    <section className="py-24 bg-slate-900 text-slate-100 border-t border-slate-800">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8">
-        
-        <div className="text-center max-w-3xl mx-auto mb-16">
-          <span className="text-sky-400 font-semibold tracking-widest text-xs uppercase block mb-3">
-            Tecnología y Turismo
-          </span>
-          <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight text-white mb-4">
-            ¿Por qué viajar con <span className="text-sky-400">Tlaxgo</span>?
-          </h2>
-          <p className="text-slate-300 text-sm md:text-base leading-relaxed">
-            Hemos desarrollado herramientas digitales pensadas para facilitarte la planeación y hacer de tu visita una experiencia inolvidable.
-          </p>
-        </div>
+    <section className="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
+      <Reveal className="max-w-2xl">
+        <p className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-slate-500">Por qué Tlax.go</p>
+        <h2 className="font-display text-4xl leading-tight text-slate-50 sm:text-5xl">
+          Todo lo que necesitas para planear, en un solo lugar.
+        </h2>
+      </Reveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {featuresData.map((item) => (
-            <div 
-              key={item.id}
-              className="bg-slate-950 p-8 rounded-3xl border border-slate-800 hover:border-sky-500/50 transition-all duration-500 flex flex-col justify-between group"
-            >
-              <div>
-                <div className="w-14 h-14 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-2xl mb-6 group-hover:scale-110 transition-transform duration-300 shadow-lg">
-                  {item.icon}
-                </div>
-                <h3 className="text-xl font-bold text-white mb-3 group-hover:text-sky-400 transition-colors">
-                  {item.title}
-                </h3>
-                <p className="text-slate-300 text-sm leading-relaxed">
-                  {item.description}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-
+      <div className="mt-16 grid gap-px overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.07] sm:grid-cols-2 lg:grid-cols-4">
+        {features.map(({ icon: Icon, title, description }, index) => (
+          <Reveal key={title} delay={index * 0.06} className="bg-slate-950 p-7">
+            <Icon className="h-5 w-5 text-sky-300" strokeWidth={1.5} />
+            <h3 className="mt-8 text-[15px] font-medium text-slate-100">{title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-500">{description}</p>
+          </Reveal>
+        ))}
       </div>
     </section>
   );

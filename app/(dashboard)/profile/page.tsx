@@ -1,165 +1,144 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Check } from 'lucide-react';
+
 import { useAuth } from '@/hooks/useAuth';
 import { profileService } from '@/services/profile.service';
-import { UserCircle2, MapPin, Mail, ShieldCheck, Sparkles, Check, AlertCircle } from 'lucide-react';
+import PasswordForm from '@/components/profile/PasswordForm';
+import Container from '@/components/shared/Container';
+import PageHeader from '@/components/shared/PageHeader';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import { Field, Input, Textarea } from '@/components/ui/Input';
+import { Spinner } from '@/components/ui/Loader';
 
 export default function ProfilePage() {
-  // Se remueve 'refreshProfile' para evitar el error de tipos de useAuth
   const { user, profile, isAdmin } = useAuth();
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [location, setLocation] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  // Últimos valores guardados, para saber si hay cambios pendientes.
+  const [baseline, setBaseline] = useState({ name: '', bio: '', location: '' });
 
   useEffect(() => {
     if (profile) {
-      setName(profile.name || '');
-      setBio(profile.bio || '');
-      setLocation(profile.location || '');
+      const next = { name: profile.name || '', bio: profile.bio || '', location: profile.location || '' };
+      setName(next.name);
+      setBio(next.bio);
+      setLocation(next.location);
+      setBaseline(next);
     }
   }, [profile]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    // Se valida user.uid en lugar de user.id
-    if (!user?.uid) return;
+  const dirty = name !== baseline.name || bio !== baseline.bio || location !== baseline.location;
 
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user?.uid) return;
     try {
-      setLoading(true);
+      setSaving(true);
       setFeedback(null);
-      // Se utiliza user.uid
-      await profileService.updateProfile(user.uid, {
-        name,
-        bio,
-        location,
-      });
-      setFeedback({ type: 'success', message: '¡Perfil actualizado correctamente!' });
-    } catch (err: any) {
-      setFeedback({ type: 'error', message: err.message || 'Error al guardar los cambios' });
+      const next = { name: name.trim(), bio: bio.trim(), location: location.trim() };
+      await profileService.updateProfile(user.uid, next);
+      setBaseline(next);
+      setName(next.name);
+      setBio(next.bio);
+      setLocation(next.location);
+      setFeedback({ type: 'success', message: 'Cambios guardados' });
+      setTimeout(() => setFeedback(null), 3000);
+    } catch (err) {
+      setFeedback({ type: 'error', message: (err as Error).message || 'No se pudieron guardar los cambios.' });
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
+  const avatar = profile?.avatar_url || profile?.photoURL || user?.photoURL;
+  const displayName = profile?.name || user?.displayName || 'Tu perfil';
+  const hasPassword = user?.providerData.some((p) => p.providerId === 'password');
+
   return (
-    <div className="min-h-[85vh] bg-slate-950 text-white p-6 md:p-10 max-w-4xl mx-auto space-y-8">
-      <header className="pb-6 border-b border-slate-800">
-        <h1 className="text-3xl font-extrabold tracking-tight">Mi Perfil</h1>
-        <p className="text-slate-400 text-sm mt-1">
-          Gestiona tu información personal y preferencias de cuenta en Tlaxgo.
-        </p>
-      </header>
+    <Container className="max-w-3xl py-12 sm:py-16">
+      <PageHeader eyebrow="Perfil" title="Tu cuenta" />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        {/* Tarjeta de Identificación */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col items-center text-center space-y-4 h-fit">
-          <div className="relative">
-            {profile?.avatar_url ? (
-              <img
-                src={profile.avatar_url}
-                alt="Avatar"
-                className="w-24 h-24 rounded-full object-cover border-2 border-sky-500/50 shadow-xl"
-              />
-            ) : (
-              <div className="w-24 h-24 rounded-full bg-slate-800 flex items-center justify-center text-slate-500 border border-slate-700">
-                <UserCircle2 className="w-16 h-16" />
-              </div>
-            )}
-            <div className="absolute -bottom-1 -right-1">
-              {isAdmin ? (
-                <span className="p-1.5 bg-amber-500/20 border border-amber-500 text-amber-400 rounded-full block" title="Administrador">
-                  <ShieldCheck className="w-4 h-4" />
-                </span>
-              ) : (
-                <span className="p-1.5 bg-sky-500/20 border border-sky-500 text-sky-400 rounded-full block" title="Turista">
-                  <Sparkles className="w-4 h-4" />
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <h2 className="text-lg font-bold text-white">{profile?.name || 'Usuario'}</h2>
-            <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400 mt-1">
-              <Mail className="w-3.5 h-3.5" />
-              <span className="truncate max-w-[180px]">{user?.email}</span>
-            </div>
-          </div>
-
-          <div className="w-full pt-4 border-t border-slate-800/80">
-            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-              isAdmin 
-                ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
-                : 'bg-sky-500/10 text-sky-300 border border-sky-500/30'
-            }`}>
-              {isAdmin ? 'Administrador del Sistema' : 'Turista Tlaxgo'}
-            </span>
+      <div className="mt-12 flex items-center gap-5">
+        {avatar ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={avatar} alt="" referrerPolicy="no-referrer" className="h-16 w-16 rounded-full object-cover ring-1 ring-white/10" />
+        ) : (
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-800 text-xl font-medium text-slate-300 ring-1 ring-white/10">
+            {displayName.charAt(0).toUpperCase()}
+          </span>
+        )}
+        <div className="min-w-0">
+          <p className="truncate text-lg font-medium text-slate-50">{displayName}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <span className="truncate text-sm text-slate-500">{user?.email}</span>
+            <Badge tone={isAdmin ? 'amber' : 'sky'}>{isAdmin ? 'Administrador' : 'Turista'}</Badge>
           </div>
         </div>
+      </div>
 
-        {/* Formulario de Edición */}
-        <form onSubmit={handleSubmit} className="md:col-span-2 bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6">
-          {feedback && (
-            <div className={`p-4 rounded-2xl text-xs flex items-center gap-2 ${
-              feedback.type === 'success' 
-                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' 
-                : 'bg-red-500/10 text-red-400 border border-red-500/30'
-            }`}>
-              {feedback.type === 'success' ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-              <span>{feedback.message}</span>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Nombre Completo</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:border-sky-500 outline-none text-white transition"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Ubicación / Procedencia</label>
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Ej. Tlaxcala Centro, Puebla, CDMX..."
+      <section className="mt-14 border-t border-white/[0.06] pt-10">
+        <h2 className="text-sm font-medium text-slate-300">Datos personales</h2>
+        <form onSubmit={handleSubmit} className="mt-6 space-y-6">
+          <div className="grid gap-6 sm:grid-cols-2">
+            <Field label="Nombre" htmlFor="name">
+              <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Desde dónde nos visitas" htmlFor="location">
+              <Input
+                id="location"
+                placeholder="Puebla, CDMX, Tlaxcala…"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm focus:border-sky-500 outline-none text-white transition"
               />
-              <MapPin className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
-            </div>
+            </Field>
           </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Biografía o Intereses</label>
-            <textarea
+          <Field label="Lo que te gusta descubrir" htmlFor="bio">
+            <Textarea
+              id="bio"
               rows={3}
-              placeholder="Cuéntanos qué te gusta descubrir: haciendas, ecoturismo, gastronomía, eventos..."
+              placeholder="Haciendas, ecoturismo, gastronomía, ferias…"
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:border-sky-500 outline-none text-white transition"
             />
-          </div>
+          </Field>
 
-          <div className="flex justify-end pt-4 border-t border-slate-800">
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-6 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-bold transition disabled:opacity-50"
-            >
-              {loading ? 'Guardando...' : 'Guardar Cambios'}
-            </button>
+          <div className="flex items-center justify-end gap-4">
+            <AnimatePresence>
+              {feedback && (
+                <motion.p
+                  initial={{ opacity: 0, x: 6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0 }}
+                  className={`mr-auto flex items-center gap-1.5 text-sm ${feedback.type === 'success' ? 'text-emerald-300' : 'text-red-300'}`}
+                >
+                  {feedback.type === 'success' && <Check className="h-4 w-4" />}
+                  {feedback.message}
+                </motion.p>
+              )}
+            </AnimatePresence>
+            <Button type="submit" disabled={saving || !dirty}>
+              {saving && <Spinner className="h-4 w-4 border-slate-950/30 border-t-slate-950" />}
+              Guardar cambios
+            </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </section>
+
+      {hasPassword && (
+        <section className="mt-14 border-t border-white/[0.06] pt-10">
+          <h2 className="text-sm font-medium text-slate-300">Contraseña</h2>
+          <div className="mt-6">
+            <PasswordForm />
+          </div>
+        </section>
+      )}
+    </Container>
   );
 }

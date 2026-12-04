@@ -28,8 +28,12 @@ export const profileService = {
     updates: Partial<UserProfile>
   ) {
     const userRef = doc(db, "users", userId);
+    // Firestore rechaza campos `undefined`; se omiten en lugar de fallar.
+    const cleanUpdates = Object.fromEntries(
+      Object.entries(updates).filter(([, value]) => value !== undefined)
+    );
     const updatedData = {
-      ...updates,
+      ...cleanUpdates,
       updated_at: new Date().toISOString(),
     };
 

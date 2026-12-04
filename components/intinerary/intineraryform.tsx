@@ -1,15 +1,57 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Clock, Plus, Trash2, X } from 'lucide-react';
+
 import { useAuth } from '@/hooks/useAuth';
-import { itineraryService } from '@/services/itinerary.service';
-import { Itinerary } from '@/types/itinerary';
-import { Plus, Trash2, CalendarPlus, Clock, MapPin } from 'lucide-react';
+import { offlineQueueService } from '@/services/offlineQueue.service';
+import { DayItinerary, Itinerary } from '@/types/itinerary';
+import Button from '@/components/ui/Button';
+import { Field, Input, Textarea } from '@/components/ui/Input';
+import { Spinner } from '@/components/ui/Loader';
 
 interface Props {
   initialData?: Itinerary | null;
-  onSuccess: () => void;
+  onSuccess: (result: 'synced' | 'queued') => void;
   onCancel: () => void;
+}
+
+interface DraftItem {
+  title: string;
+  start_time: string;
+  duration_minutes: number;
+  notes: string;
+}
+
+interface DraftDay {
+  date: string;
+  title: string;
+  items: DraftItem[];
+}
+
+const DEFAULT_SUBTITLE = 'Explorando Tlaxcala';
+
+// Fechas en formato YYYY-MM-DD, calculadas en UTC para evitar saltos por zona horaria.
+function addDays(isoDate: string, amount: number) {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + amount);
+  return date.toISOString().slice(0, 10);
+}
+
+function draftFromItinerary(itinerary?: Itinerary | null): DraftDay[] {
+  const days: DayItinerary[] = itinerary?.days || itinerary?.itinerary_days || [];
+  const start = itinerary?.start_date;
+  return days.map((day, idx) => ({
+    date: day.date || (start ? addDays(start, idx) : ''),
+    title: day.title || `Día ${idx + 1} - ${DEFAULT_SUBTITLE}`,
+    items: (day.activities || day.items || []).map((item) => ({
+      title: item.title || '',
+      start_time: item.start_time || item.time || '09:00',
+      duration_minutes: item.duration_minutes || 60,
+      notes: item.notes || '',
+    })),
+  }));
 }
 
 export default function ItineraryForm({ initialData, onSuccess, onCancel }: Props) {
@@ -17,385 +59,272 @@ export default function ItineraryForm({ initialData, onSuccess, onCancel }: Prop
   const [title, setTitle] = useState(initialData?.title || '');
   const [description, setDescription] = useState(initialData?.description || '');
   const [startDate, setStartDate] = useState(initialData?.start_date || '');
-  const [endDate, setEndDate] = useState(initialData?.end_date || '');
-  const [days, setDays] = useState<{
-    date: string;
-    title: string;
-    items: { title: string; start_time: string; duration_minutes: number; notes: string }[];
-  }[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [days, setDays] = useState<DraftDay[]>(() => draftFromItinerary(initialData));
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (initialData?.days && initialData.days.length > 0) {
-      setDays(
-        initialData.days.map((d: any, idx: number) => ({
-          date: d.date || startDate,
-          title: d.title || `Día ${idx + 1} - Explorando Tlaxcala`,
-          items: (d.activities || d.items || []).map((i: any) => ({
-            title: i.title || '',
-            start_time: i.start_time || i.time || '09:00',
-            duration_minutes: i.duration_minutes || 60,
-            notes: i.notes || '',
-          })),
-        }))
-      );
-    }
-  }, [initialData]);
+  const endDate = days.length > 0 ? days[days.length - 1].date : startDate;
 
-  // Agregar un nuevo día secuencialmente
-  const handleAddNewDay = () => {
+  // Reasigna fecha y número de día a partir de la fecha de inicio.
+  const renumber = (list: DraftDay[], start: string) =>
+    list.map((day, idx) => {
+      const subtitle = day.title.includes(' - ') ? day.title.split(' - ').slice(1).join(' - ') : DEFAULT_SUBTITLE;
+      return { ...day, date: start ? addDays(start, idx) : day.date, title: `Día ${idx + 1} - ${subtitle}` };
+    });
+
+  const updateDay = (dayIndex: number, patch: Partial<DraftDay>) =>
+    setDays((prev) => prev.map((day, idx) => (idx === dayIndex ? { ...day, ...patch } : day)));
+
+  const updateItem = (dayIndex: number, itemIndex: number, patch: Partial<DraftItem>) =>
+    setDays((prev) =>
+      prev.map((day, idx) =>
+        idx === dayIndex
+          ? { ...day, items: day.items.map((item, i) => (i === itemIndex ? { ...item, ...patch } : item)) }
+          : day
+      )
+    );
+
+  const handleStartDateChange = (value: string) => {
+    setStartDate(value);
+    if (value) setDays((prev) => renumber(prev, value));
+  };
+
+  const handleAddDay = () => {
     if (!startDate) {
-      alert('Por favor, selecciona primero la fecha de inicio del itinerario.');
+      setError('Elige primero la fecha de inicio.');
       return;
     }
-
-    let nextDateStr = startDate;
-
-    if (days.length > 0) {
-      const lastDate = new Date(days[days.length - 1].date);
-      lastDate.setDate(lastDate.getDate() + 1);
-      nextDateStr = lastDate.toISOString().split('T')[0];
-    }
-
-    const newDayIndex = days.length + 1;
-    const newDay = {
-      date: nextDateStr,
-      title: `Día ${newDayIndex} - Explorando Tlaxcala`,
-      items: [
-        {
-          title: 'Parada o Atractivo',
-          start_time: '09:00',
-          duration_minutes: 90,
-          notes: '',
-        },
-      ],
-    };
-
-    const updatedDays = [...days, newDay];
-    setDays(updatedDays);
-    setEndDate(nextDateStr);
+    setError(null);
+    setDays((prev) =>
+      renumber(
+        [
+          ...prev,
+          {
+            date: '',
+            title: `Día ${prev.length + 1} - ${DEFAULT_SUBTITLE}`,
+            items: [{ title: '', start_time: '09:00', duration_minutes: 90, notes: '' }],
+          },
+        ],
+        startDate
+      )
+    );
   };
 
-  // Eliminar un día y recalcular fechas y números de día
-  const handleRemoveDay = (dayIndex: number) => {
-    const filtered = days.filter((_, idx) => idx !== dayIndex);
+  const handleRemoveDay = (dayIndex: number) =>
+    setDays((prev) => renumber(prev.filter((_, idx) => idx !== dayIndex), startDate));
 
-    if (startDate && filtered.length > 0) {
-      const recalculated = filtered.map((d, idx) => {
-        const currentDate = new Date(startDate);
-        currentDate.setDate(currentDate.getDate() + idx);
-        const dateStr = currentDate.toISOString().split('T')[0];
-
-        const subTitle = d.title.includes(' - ') ? d.title.split(' - ')[1] : 'Explorando Tlaxcala';
-
-        return {
-          ...d,
-          date: dateStr,
-          title: `Día ${idx + 1} - ${subTitle}`,
-        };
-      });
-
-      setDays(recalculated);
-      setEndDate(recalculated[recalculated.length - 1].date);
-    } else {
-      setDays(filtered);
-      setEndDate(startDate);
-    }
-  };
-
-  const handleStartDateChange = (newStartDate: string) => {
-    setStartDate(newStartDate);
-
-    if (newStartDate && days.length > 0) {
-      const recalculated = days.map((d, idx) => {
-        const currentDate = new Date(newStartDate);
-        currentDate.setDate(currentDate.getDate() + idx);
-        return {
-          ...d,
-          date: currentDate.toISOString().split('T')[0],
-        };
-      });
-
-      setDays(recalculated);
-      setEndDate(recalculated[recalculated.length - 1].date);
-    } else {
-      setEndDate(newStartDate);
-    }
-  };
-
-  const addItemToDay = (dayIndex: number) => {
-    const newDays = [...days];
-    newDays[dayIndex].items.push({
-      title: '',
-      start_time: '12:00',
-      duration_minutes: 60,
-      notes: '',
+  const addItem = (dayIndex: number) =>
+    updateDay(dayIndex, {
+      items: [...days[dayIndex].items, { title: '', start_time: '12:00', duration_minutes: 60, notes: '' }],
     });
-    setDays(newDays);
-  };
 
-  const removeItemFromDay = (dayIndex: number, itemIndex: number) => {
-    const newDays = [...days];
-    newDays[dayIndex].items.splice(itemIndex, 1);
-    setDays(newDays);
-  };
+  const removeItem = (dayIndex: number, itemIndex: number) =>
+    updateDay(dayIndex, { items: days[dayIndex].items.filter((_, i) => i !== itemIndex) });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (!user?.uid) return;
     if (days.length === 0) {
-      alert('Agrega al menos un día al itinerario.');
+      setError('Agrega al menos un día al itinerario.');
       return;
     }
 
-    try {
-      setLoading(true);
-      const itineraryPayload = {
-        title,
-        description,
-        start_date: startDate,
-        end_date: endDate || startDate,
-        days: days.map((d, idx) => ({
-          day_number: idx + 1,
-          title: d.title,
-          activities: d.items.map((item) => ({
-            title: item.title,
+    const itinerary = {
+      title: title.trim(),
+      description: description.trim(),
+      start_date: startDate,
+      end_date: endDate || startDate,
+      days: days.map((day, idx) => ({
+        day_number: idx + 1,
+        date: day.date,
+        title: day.title,
+        activities: day.items
+          .filter((item) => item.title.trim())
+          .map((item) => ({
+            title: item.title.trim(),
             time: item.start_time,
             duration_minutes: item.duration_minutes,
             notes: item.notes,
           })),
-        })),
-      };
+      })),
+    };
 
-      if (initialData?.id) {
-        await itineraryService.updateFullItinerary(initialData.id, itineraryPayload);
-      } else {
-        await itineraryService.createFullItinerary(user.uid, itineraryPayload);
-      }
-      onSuccess();
-    } catch (err: any) {
-      alert('Error al guardar el itinerario: ' + err.message);
+    try {
+      setSaving(true);
+      setError(null);
+      // Sin red, la cola lo guarda y lo publica al reconectar (misma colección `itineraries`).
+      const result = initialData?.id
+        ? await offlineQueueService.runOrEnqueue({
+            type: 'UPDATE_ITINERARY',
+            userId: user.uid,
+            payload: { itineraryId: initialData.id, itinerary },
+          })
+        : await offlineQueueService.runOrEnqueue({
+            type: 'CREATE_ITINERARY',
+            userId: user.uid,
+            payload: { itinerary },
+          });
+      onSuccess(result);
+    } catch (err) {
+      setError(`No se pudo guardar: ${(err as Error).message}`);
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 text-white"
-    >
-      <div className="flex justify-between items-center border-b border-slate-800 pb-4">
+    <form onSubmit={handleSubmit} className="mx-auto max-w-3xl">
+      <div className="flex items-start justify-between gap-6">
         <div>
-          <h2 className="text-xl font-bold text-sky-400">
-            {initialData ? 'Editar Itinerario' : 'Crear Nuevo Itinerario'}
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-slate-500">
+            {initialData ? 'Editar itinerario' : 'Nuevo itinerario'}
+          </p>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-50">
+            {title || 'Sin título'}
           </h2>
-          <p className="text-xs text-slate-400">Configura la ruta día a día</p>
         </div>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-xs text-slate-400 hover:text-white cursor-pointer"
-        >
-          Cancelar
-        </button>
+        <Button variant="ghost" size="icon" onClick={onCancel} aria-label="Cancelar">
+          <X className="h-4 w-4" />
+        </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="md:col-span-2">
-          <label className="block text-xs font-semibold text-slate-300 mb-1">
-            Título del Itinerario
-          </label>
-          <input
-            type="text"
+      <div className="mt-10 grid gap-6 sm:grid-cols-2">
+        <Field label="Título" htmlFor="it-title" className="sm:col-span-2">
+          <Input
+            id="it-title"
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Ej. Ruta del Maguey y Haciendas Pulqueras"
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:border-sky-500 outline-none"
+            placeholder="Ruta del maguey y las haciendas"
           />
-        </div>
-
-        <div className="md:col-span-2">
-          <label className="block text-xs font-semibold text-slate-300 mb-1">
-            Descripción
-          </label>
-          <textarea
-            rows={2}
+        </Field>
+        <Field label="Descripción" htmlFor="it-desc" className="sm:col-span-2">
+          <Textarea
+            id="it-desc"
+            rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe la experiencia turística y recomendaciones..."
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm focus:border-sky-500 outline-none"
+            placeholder="Qué se vive en esta ruta y a quién se la recomiendas."
           />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-300 mb-1">
-            Fecha de Inicio
-          </label>
-          <input
-            type="date"
-            required
-            value={startDate}
-            onChange={(e) => handleStartDateChange(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm focus:border-sky-500 outline-none text-slate-200"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-300 mb-1">
-            Fecha de Fin (Calculada automáticamente)
-          </label>
-          <input
-            type="date"
-            disabled
-            value={endDate || startDate}
-            className="w-full bg-slate-950/50 border border-slate-800/80 rounded-xl px-4 py-2 text-sm text-slate-500 cursor-not-allowed outline-none"
-          />
-        </div>
+        </Field>
+        <Field label="Fecha de inicio" htmlFor="it-start">
+          <Input id="it-start" type="date" required value={startDate} onChange={(e) => handleStartDateChange(e.target.value)} />
+        </Field>
+        <Field label="Fecha de fin" htmlFor="it-end" hint="Se calcula con el número de días.">
+          <Input id="it-end" type="date" disabled value={endDate || ''} />
+        </Field>
       </div>
 
-      {/* Lista de días creados */}
-      <div className="space-y-4 pt-4 border-t border-slate-800">
+      <div className="mt-14">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-sky-400" />
-            Días del Itinerario ({days.length})
+          <h3 className="text-sm font-medium text-slate-300">
+            Recorrido <span className="text-slate-600">· {days.length} día{days.length === 1 ? '' : 's'}</span>
           </h3>
-
-          <button
-            type="button"
-            onClick={handleAddNewDay}
-            className="px-4 py-2 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 border border-sky-500/30 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
-          >
-            <CalendarPlus className="w-4 h-4 text-sky-400" />
-            + Agregar nuevo día
-          </button>
+          <Button variant="secondary" size="sm" onClick={handleAddDay}>
+            <Plus className="h-3.5 w-3.5" /> Agregar día
+          </Button>
         </div>
 
         {days.length === 0 ? (
-          <div className="p-8 text-center bg-slate-950/40 rounded-2xl border border-dashed border-slate-800 text-slate-400 text-xs">
-            Selecciona la fecha de inicio y haz clic en <strong>&quot;+ Agregar nuevo día&quot;</strong> para armar el cronograma.
-          </div>
+          <p className="mt-4 rounded-2xl border border-dashed border-white/10 px-6 py-10 text-center text-sm text-slate-500">
+            Elige la fecha de inicio y agrega el primer día.
+          </p>
         ) : (
-          days.map((day, dIdx) => (
-            <div
-              key={day.date + dIdx}
-              className="p-4 bg-slate-950/70 border border-slate-800/80 rounded-2xl space-y-3"
-            >
-              <div className="flex justify-between items-center border-b border-slate-900 pb-2">
-                <input
-                  type="text"
-                  value={day.title}
-                  onChange={(e) => {
-                    const newDays = [...days];
-                    newDays[dIdx].title = e.target.value;
-                    setDays(newDays);
-                  }}
-                  className="bg-transparent font-bold text-sm text-sky-300 outline-none border-b border-transparent focus:border-sky-500 flex-1 mr-4"
-                />
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-slate-400 font-mono">{day.date}</span>
+          <div className="mt-4 space-y-4">
+            <AnimatePresence initial={false}>
+              {days.map((day, dIdx) => (
+                <motion.section
+                  key={dIdx}
+                  layout
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                  className="rounded-2xl border border-white/[0.07] p-5"
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      value={day.title}
+                      onChange={(e) => updateDay(dIdx, { title: e.target.value })}
+                      aria-label={`Título del día ${dIdx + 1}`}
+                      className="min-w-0 flex-1 bg-transparent text-[15px] font-medium text-slate-100 outline-none placeholder:text-slate-600"
+                    />
+                    <span className="shrink-0 font-mono text-xs text-slate-600">{day.date}</span>
+                    <Button variant="danger" size="icon" className="h-8 w-8" onClick={() => handleRemoveDay(dIdx)} aria-label="Eliminar día">
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </Button>
+                  </div>
+
+                  <div className="mt-4 space-y-2">
+                    {day.items.map((item, iIdx) => (
+                      <div key={iIdx} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                        <Input
+                          value={item.title}
+                          onChange={(e) => updateItem(dIdx, iIdx, { title: e.target.value })}
+                          placeholder="Parada o actividad"
+                          aria-label="Parada o actividad"
+                          className="h-10 min-w-0 flex-1"
+                        />
+                        <label className="relative">
+                          <span className="sr-only">Hora</span>
+                          <Clock className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600" />
+                          <Input
+                            type="time"
+                            value={item.start_time}
+                            onChange={(e) => updateItem(dIdx, iIdx, { start_time: e.target.value })}
+                            className="h-10 w-[118px] pl-8"
+                          />
+                        </label>
+                        <label className="relative">
+                          <span className="sr-only">Duración en minutos</span>
+                          <Input
+                            type="number"
+                            min={0}
+                            step={15}
+                            value={item.duration_minutes}
+                            onChange={(e) => updateItem(dIdx, iIdx, { duration_minutes: Number(e.target.value) })}
+                            className="h-10 w-[92px] pr-10"
+                          />
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-600">min</span>
+                        </label>
+                        <Button variant="danger" size="icon" className="h-9 w-9" onClick={() => removeItem(dIdx, iIdx)} aria-label="Eliminar parada">
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => handleRemoveDay(dIdx)}
-                    className="text-slate-500 hover:text-red-400 text-xs flex items-center gap-1 transition cursor-pointer"
-                    title="Eliminar este día"
+                    onClick={() => addItem(dIdx)}
+                    className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-slate-400 transition-colors hover:text-sky-300 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Plus className="h-3.5 w-3.5" /> Agregar parada
                   </button>
-                </div>
-              </div>
-
-              {/* Items / Actividades del día */}
-              <div className="space-y-2">
-                {day.items.map((item, iIdx) => (
-                  <div
-                    key={iIdx}
-                    className="flex flex-wrap gap-2 items-center bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 text-xs"
-                  >
-                    <input
-                      type="text"
-                      placeholder="Nombre del atractivo o actividad"
-                      value={item.title}
-                      required
-                      onChange={(e) => {
-                        const newDays = [...days];
-                        newDays[dIdx].items[iIdx].title = e.target.value;
-                        setDays(newDays);
-                      }}
-                      className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white outline-none"
-                    />
-                    <div className="flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-slate-500" />
-                      <input
-                        type="time"
-                        value={item.start_time}
-                        onChange={(e) => {
-                          const newDays = [...days];
-                          newDays[dIdx].items[iIdx].start_time = e.target.value;
-                          setDays(newDays);
-                        }}
-                        className="w-24 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-slate-300 outline-none"
-                      />
-                    </div>
-                    <input
-                      type="number"
-                      placeholder="Minutos"
-                      value={item.duration_minutes}
-                      onChange={(e) => {
-                        const newDays = [...days];
-                        newDays[dIdx].items[iIdx].duration_minutes = Number(e.target.value);
-                        setDays(newDays);
-                      }}
-                      className="w-20 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-slate-300 outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeItemFromDay(dIdx, iIdx)}
-                      className="p-1.5 text-slate-500 hover:text-red-400 transition cursor-pointer"
-                      title="Eliminar parada"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => addItemToDay(dIdx)}
-                className="text-xs text-sky-400 hover:text-sky-300 flex items-center gap-1 font-medium pt-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Agregar parada o actividad
-              </button>
-            </div>
-          ))
+                </motion.section>
+              ))}
+            </AnimatePresence>
+          </div>
         )}
       </div>
 
-      <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-5 py-2.5 rounded-xl border border-slate-700 text-sm font-semibold text-slate-300 hover:bg-slate-800 transition cursor-pointer"
-        >
+      <AnimatePresence>
+        {error && (
+          <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-8 text-sm text-red-300">
+            {error}
+          </motion.p>
+        )}
+      </AnimatePresence>
+
+      <div className="mt-10 flex items-center justify-end gap-3 border-t border-white/[0.06] pt-6">
+        <Button variant="ghost" onClick={onCancel}>
           Cancelar
-        </button>
-        <button
-          type="submit"
-          disabled={loading}
-          className="px-6 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-bold transition disabled:opacity-50 cursor-pointer"
-        >
-          {loading
-            ? 'Guardando...'
-            : initialData
-            ? 'Actualizar Itinerario'
-            : 'Publicar Itinerario'}
-        </button>
+        </Button>
+        <Button type="submit" disabled={saving || !title.trim() || !startDate}>
+          {saving && <Spinner className="h-4 w-4 border-slate-950/30 border-t-slate-950" />}
+          {initialData ? 'Guardar cambios' : 'Publicar itinerario'}
+        </Button>
       </div>
     </form>
   );
 }
-//comentarios sobre nuestra aplicacio 
-//mostrar la imformacion de la ubicacion de cada parada, con un mapa y la direccion, ademas de la opcion de agregar fotos y videos de cada parada

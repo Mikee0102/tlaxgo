@@ -14,5 +14,6 @@ export interface Place {
   rating?: number;
   description?: string;
   image?: string;
-  wikipedia?: string; // 👈 Agrega esta propiedad opcional
+  wikipedia?: string;
+  municipality?: string;
 }

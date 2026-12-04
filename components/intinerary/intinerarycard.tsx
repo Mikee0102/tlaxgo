@@ -1,8 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Itinerary } from '@/types/itinerary';
-import { Heart, Calendar, ChevronDown, ChevronUp, MapPin, Edit2, Trash2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, Heart, Pencil, Trash2 } from 'lucide-react';
+
+import { Activity, DayItinerary, Itinerary } from '@/types/itinerary';
+import { buttonClasses } from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
 
 interface Props {
   itinerary: Itinerary;
@@ -12,123 +16,159 @@ interface Props {
   onDelete?: (id: string) => void;
 }
 
-export default function ItineraryCard({
-  itinerary,
-  isAdmin,
-  onToggleFavorite,
-  onEdit,
-  onDelete,
-}: Props) {
-  const [expanded, setExpanded] = useState(false);
+function formatDate(value?: string) {
+  if (!value) return '';
+  const date = new Date(`${value}T12:00:00`);
+  if (isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+}
 
-  const daysCount = itinerary.days?.length || itinerary.itinerary_days?.length || 0;
-  const daysList = itinerary.days || itinerary.itinerary_days || [];
+export default function ItineraryCard({ itinerary, isAdmin, onToggleFavorite, onEdit, onDelete }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const days: DayItinerary[] = itinerary.days || itinerary.itinerary_days || [];
+  const stops = days.reduce((total, day) => total + (day.activities || day.items || []).length, 0);
+  const dateRange =
+    itinerary.start_date && itinerary.end_date && itinerary.end_date !== itinerary.start_date
+      ? `${formatDate(itinerary.start_date)} – ${formatDate(itinerary.end_date)}`
+      : formatDate(itinerary.start_date);
+
+  const meta = [
+    days.length > 0 ? `${days.length} día${days.length === 1 ? '' : 's'}` : null,
+    stops > 0 ? `${stops} parada${stops === 1 ? '' : 's'}` : null,
+    dateRange || null,
+  ].filter(Boolean);
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 hover:border-slate-700 transition duration-200 text-white flex flex-col justify-between">
-      <div>
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <h3 className="text-xl font-bold text-white tracking-tight">{itinerary.title}</h3>
-          
-          <div className="flex items-center gap-1.5">
-            {isAdmin && (
+    <article className="group flex h-full flex-col rounded-2xl border border-white/[0.07] p-6 transition-colors duration-300 hover:border-white/[0.12]">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[13px] text-slate-500">{meta.join(' · ')}</p>
+          <h3 className="mt-1.5 text-lg font-medium leading-snug tracking-tight text-slate-50">{itinerary.title}</h3>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => itinerary.id && onToggleFavorite(itinerary.id, !!itinerary.is_favorite)}
+          aria-pressed={!!itinerary.is_favorite}
+          aria-label={itinerary.is_favorite ? 'Quitar de guardados' : 'Guardar itinerario'}
+          className={cn(
+            '-mr-2 -mt-1 shrink-0 rounded-full p-2 transition-colors cursor-pointer',
+            itinerary.is_favorite ? 'text-rose-300' : 'text-slate-600 hover:text-slate-200'
+          )}
+        >
+          <motion.span
+            key={String(itinerary.is_favorite)}
+            initial={{ scale: 0.7 }}
+            animate={{ scale: 1 }}
+            transition={{ type: 'spring', stiffness: 600, damping: 18 }}
+            className="block"
+          >
+            <Heart className={cn('h-[18px] w-[18px]', itinerary.is_favorite && 'fill-current')} strokeWidth={1.75} />
+          </motion.span>
+        </button>
+      </div>
+
+      {itinerary.description && (
+        <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-slate-400">{itinerary.description}</p>
+      )}
+
+      <AnimatePresence initial={false}>
+        {expanded && days.length > 0 && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="mt-6 space-y-6 border-t border-white/[0.06] pt-6">
+              {days.map((day, idx) => {
+                const activities: Activity[] = day.activities || day.items || [];
+                return (
+                  <section key={day.date || idx}>
+                    <h4 className="text-[13px] font-medium text-slate-300">
+                      {day.title || `Día ${idx + 1}`}
+                      {day.date && <span className="ml-2 font-normal text-slate-600">{formatDate(day.date)}</span>}
+                    </h4>
+                    <ol className="mt-3 space-y-2.5 border-l border-white/[0.08] pl-5">
+                      {activities.map((item, iIdx) => {
+                        const time = (item.start_time || item.time || '').slice(0, 5);
+                        return (
+                          <li key={item.id || iIdx} className="relative flex items-baseline gap-4 text-sm">
+                            <span className="absolute -left-[23.5px] top-[7px] h-[6px] w-[6px] rounded-full bg-slate-950 ring-1 ring-sky-400/70" />
+                            <span className="w-11 shrink-0 font-mono text-xs tabular-nums text-slate-500">{time || '—'}</span>
+                            <span className="min-w-0 flex-1 text-slate-300">{item.title}</span>
+                            {item.duration_minutes ? (
+                              <span className="shrink-0 text-xs tabular-nums text-slate-600">{item.duration_minutes} min</span>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </section>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="mt-auto flex items-center justify-between gap-3 pt-6">
+        {days.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1.5 text-[13px] text-slate-400 transition-colors hover:text-slate-100 cursor-pointer"
+          >
+            {expanded ? 'Ocultar recorrido' : 'Ver recorrido'}
+            <ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-300', expanded && 'rotate-180')} />
+          </button>
+        ) : (
+          <span className="text-[13px] text-slate-600">Sin paradas todavía</span>
+        )}
+
+        {isAdmin && (
+          <div className="flex items-center gap-1">
+            {confirmingDelete ? (
+              <>
+                <span className="mr-1 text-[13px] text-slate-400">¿Eliminar?</span>
+                <button
+                  type="button"
+                  onClick={() => itinerary.id && onDelete?.(itinerary.id)}
+                  className={buttonClasses('danger', 'sm', 'text-red-300')}
+                >
+                  Sí, eliminar
+                </button>
+                <button type="button" onClick={() => setConfirmingDelete(false)} className={buttonClasses('ghost', 'sm')}>
+                  No
+                </button>
+              </>
+            ) : (
               <>
                 <button
+                  type="button"
                   onClick={() => onEdit?.(itinerary)}
-                  className="p-2 rounded-full bg-slate-800 text-slate-400 hover:text-sky-300 transition"
-                  title="Editar"
+                  aria-label="Editar itinerario"
+                  className={buttonClasses('ghost', 'icon', 'h-8 w-8')}
                 >
-                  <Edit2 className="w-3.5 h-3.5" />
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
                 <button
-                  onClick={() => {
-                    if (itinerary.id) {
-                      onDelete?.(itinerary.id);
-                    }
-                  }}
-                  className="p-2 rounded-full bg-slate-800 text-slate-400 hover:text-red-400 transition"
-                  title="Eliminar"
+                  type="button"
+                  onClick={() => setConfirmingDelete(true)}
+                  aria-label="Eliminar itinerario"
+                  className={buttonClasses('danger', 'icon', 'h-8 w-8')}
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
               </>
             )}
-            
-            <button
-              onClick={() => {
-                if (itinerary.id) {
-                  onToggleFavorite(itinerary.id, !!itinerary.is_favorite);
-                }
-              }}
-              className={`p-2 rounded-full border transition ${
-                itinerary.is_favorite
-                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-500'
-                  : 'bg-slate-800/80 border-slate-700 text-slate-400 hover:text-rose-400'
-              }`}
-              title={itinerary.is_favorite ? 'Quitar de favoritos' : 'Guardar en favoritos'}
-            >
-              <Heart className={`w-4 h-4 ${itinerary.is_favorite ? 'fill-current' : ''}`} />
-            </button>
-          </div>
-        </div>
-
-        {itinerary.description && (
-          <p className="text-xs text-slate-400 mb-4 leading-relaxed line-clamp-2">
-            {itinerary.description}
-          </p>
-        )}
-
-        <div className="flex flex-wrap gap-2 text-xs text-slate-300 mb-4">
-          <span className="inline-flex items-center gap-1.5 bg-slate-950 px-3 py-1 rounded-full border border-slate-800">
-            <Calendar className="w-3.5 h-3.5 text-sky-400" />
-            {itinerary.start_date} al {itinerary.end_date}
-          </span>
-          <span className="inline-flex items-center gap-1.5 bg-slate-950 px-3 py-1 rounded-full border border-slate-800">
-            <MapPin className="w-3.5 h-3.5 text-amber-400" />
-            {daysCount} Días de Ruta
-          </span>
-        </div>
-
-        {expanded && daysList.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-slate-800/80 space-y-3">
-            {daysList.map((day: any, idx: number) => {
-              const activities = day.activities || day.items || day.itinerary_items || [];
-              return (
-                <div key={day.id || day.date || idx} className="bg-slate-950/60 p-3 rounded-2xl border border-slate-800/60">
-                  <div className="flex justify-between items-center text-xs font-bold text-sky-300 mb-2">
-                    <span>{day.title || `Día ${idx + 1}`}</span>
-                    {day.date && <span className="text-[11px] text-slate-500 font-normal">{day.date}</span>}
-                  </div>
-                  <div className="space-y-1.5">
-                    {activities.map((item: any, iIdx: number) => (
-                      <div key={item.id || item.position || iIdx} className="flex items-center justify-between text-xs text-slate-300 py-1 border-b border-slate-900 last:border-0">
-                        <span className="font-medium">{item.title}</span>
-                        <div className="flex items-center gap-2 text-slate-500 text-[11px]">
-                          {(item.start_time || item.time) && (
-                            <span>{(item.start_time || item.time).slice(0, 5)} hrs</span>
-                          )}
-                          {item.duration_minutes && <span>({item.duration_minutes} min)</span>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
           </div>
         )}
       </div>
-
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="mt-4 w-full py-2 bg-slate-800/60 hover:bg-slate-800 text-xs font-semibold text-sky-300 rounded-xl transition flex items-center justify-center gap-1.5"
-      >
-        {expanded ? (
-          <>Ver menos <ChevronUp className="w-4 h-4" /></>
-        ) : (
-          <>Ver actividades completas <ChevronDown className="w-4 h-4" /></>
-        )}
-      </button>
-    </div>
+    </article>
   );
 }

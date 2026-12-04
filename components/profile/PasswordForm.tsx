@@ -1,84 +1,65 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { updatePassword } from "@/services/auth.service";
+import { useState } from 'react';
+import { updatePassword } from '@/services/auth.service';
+import Button from '@/components/ui/Button';
+import { Field, Input } from '@/components/ui/Input';
 
 export default function PasswordForm() {
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] =
-    useState("");
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-  async function handleSubmit(
-    event: React.FormEvent<HTMLFormElement>,
-  ) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setMessage('');
+    setError('');
 
-    setMessage("");
-    setError("");
+    if (password.length < 6) return setError('La contraseña debe tener al menos 6 caracteres.');
+    if (password !== confirmPassword) return setError('Las contraseñas no coinciden.');
 
-    if (password !== confirmPassword) {
-      setError(
-        "Las contraseñas no coinciden.",
-      );
-      return;
-    }
+    setSaving(true);
+    const { error: updateError } = await updatePassword(password);
+    setSaving(false);
 
-    if (password.length < 6) {
-      setError(
-        "La contraseña debe tener al menos 6 caracteres.",
-      );
-      return;
-    }
+    if (updateError) return setError(updateError.message);
 
-    const { error } =
-      await updatePassword(password);
-
-    if (error) {
-      setError(error.message);
-      return;
-    }
-
-    setPassword("");
-    setConfirmPassword("");
-
-    setMessage(
-      "Contraseña actualizada correctamente.",
-    );
+    setPassword('');
+    setConfirmPassword('');
+    setMessage('Contraseña actualizada.');
   }
 
   return (
-    <section>
-      <h2>Cambiar contraseña</h2>
-
-      <form onSubmit={handleSubmit}>
-        <input
-          type="password"
-          placeholder="Nueva contraseña"
-          value={password}
-          onChange={(event) =>
-            setPassword(event.target.value)
-          }
-        />
-
-        <input
-          type="password"
-          placeholder="Confirmar contraseña"
-          value={confirmPassword}
-          onChange={(event) =>
-            setConfirmPassword(event.target.value)
-          }
-        />
-
-        {error && <p>{error}</p>}
-        {message && <p>{message}</p>}
-
-        <button type="submit">
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <div className="grid gap-6 sm:grid-cols-2">
+        <Field label="Nueva contraseña" htmlFor="new-password">
+          <Input
+            id="new-password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </Field>
+        <Field label="Confírmala" htmlFor="confirm-password">
+          <Input
+            id="confirm-password"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+          />
+        </Field>
+      </div>
+      <div className="flex items-center justify-end gap-4">
+        {error && <p className="mr-auto text-sm text-red-300">{error}</p>}
+        {message && <p className="mr-auto text-sm text-emerald-300">{message}</p>}
+        <Button type="submit" variant="secondary" disabled={saving || !password}>
           Cambiar contraseña
-        </button>
-      </form>
-    </section>
+        </Button>
+      </div>
+    </form>
   );
 }

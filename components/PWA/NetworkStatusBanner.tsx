@@ -1,28 +1,40 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { WifiOff, RefreshCw, CheckCircle2, CloudOff, X } from 'lucide-react';
-import { offlineQueueService } from '@/services/offlineQueue.service';
+import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Check, CloudOff, RefreshCw, X } from 'lucide-react';
+
+import { offlineQueueService, QUEUE_EVENT } from '@/services/offlineQueue.service';
+import { useAuth } from '@/providers/auth-provider';
+
+type Notice =
+  | { kind: 'offline'; pending: number }
+  | { kind: 'syncing'; pending: number }
+  | { kind: 'synced'; count: number };
 
 export default function NetworkStatusBanner() {
+  const { user } = useAuth();
+  const userId = user?.uid;
   const [isOnline, setIsOnline] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [syncedCount, setSyncedCount] = useState<number | null>(null);
   const [dismissedOffline, setDismissedOffline] = useState(false);
 
-  const refreshPendingCount = () => {
-    setPendingCount(offlineQueueService.getQueue().length);
-  };
+  const refreshPendingCount = useCallback(() => {
+    const queue = offlineQueueService.getQueue();
+    setPendingCount(userId ? queue.filter((item) => item.userId === userId).length : queue.length);
+  }, [userId]);
 
-  const syncNow = async () => {
-    if (!navigator.onLine) return;
-    const { synced, remaining } = await offlineQueueService.flushQueue();
-    setPendingCount(remaining);
+  // Sube la cola solo cuando hay red Y sesión: sin sesión, Firestore rechazaría las escrituras.
+  const syncNow = useCallback(async () => {
+    if (!navigator.onLine || !userId) return;
+    const { synced } = await offlineQueueService.flushQueue(userId);
+    refreshPendingCount();
     if (synced > 0) {
-      setSyncMessage(`Se subieron ${synced} cambio(s) a la nube.`);
-      setTimeout(() => setSyncMessage(null), 4000);
+      setSyncedCount(synced);
+      setTimeout(() => setSyncedCount(null), 3500);
     }
-  };
+  }, [refreshPendingCount, userId]);
 
   useEffect(() => {
     setIsOnline(navigator.onLine);
@@ -31,92 +43,86 @@ export default function NetworkStatusBanner() {
     const handleOnline = () => {
       setIsOnline(true);
       setDismissedOffline(false);
-      syncNow();
+      void syncNow();
     };
-
     const handleOffline = () => {
       setIsOnline(false);
       setDismissedOffline(false);
       refreshPendingCount();
     };
 
-    const handleQueueUpdated = () => {
-      refreshPendingCount();
-    };
-
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    window.addEventListener('tlaxgo-queue-updated', handleQueueUpdated);
+    window.addEventListener(QUEUE_EVENT, refreshPendingCount);
 
-    if (navigator.onLine) {
-      syncNow();
-    }
+    void syncNow();
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('tlaxgo-queue-updated', handleQueueUpdated);
+      window.removeEventListener(QUEUE_EVENT, refreshPendingCount);
     };
-  }, []);
+  }, [refreshPendingCount, syncNow]);
 
-  if (isOnline && pendingCount === 0 && !syncMessage) return null;
-  if (!isOnline && dismissedOffline) return null;
+  let notice: Notice | null = null;
+  if (!isOnline && !dismissedOffline) notice = { kind: 'offline', pending: pendingCount };
+  else if (isOnline && pendingCount > 0 && userId) notice = { kind: 'syncing', pending: pendingCount };
+  else if (syncedCount) notice = { kind: 'synced', count: syncedCount };
 
   return (
-    <div className="fixed top-20 left-4 z-[9990] max-w-xs sm:max-w-sm pointer-events-none">
-      {/* Aviso arriba a la izquierda, debajo de la barra de navegación */}
-      {!isOnline && (
-        <div className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-2xl border-2 border-amber-400/80 bg-slate-950/95 px-3.5 py-2.5 text-amber-100 shadow-2xl shadow-amber-500/20 backdrop-blur-xl">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400 animate-pulse">
-              <WifiOff className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-400 leading-tight">
-                Sin conexión
-              </p>
-              <p className="text-[11px] text-slate-200 leading-snug">
-                Sigue navegando; se subirá al reconectar.
-              </p>
-            </div>
-          </div>
+    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[2000] flex justify-center px-4">
+      <AnimatePresence mode="wait">
+        {notice && (
+          <motion.div
+            key={notice.kind}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-auto flex items-center gap-3 rounded-full border border-white/10 bg-slate-900/95 py-2 pl-4 pr-2 text-[13px] text-slate-300 backdrop-blur-xl"
+          >
+            {notice.kind === 'offline' && (
+              <>
+                <CloudOff className="h-4 w-4 text-amber-300" strokeWidth={1.75} />
+                <span>
+                  Sin conexión.{' '}
+                  <span className="text-slate-500">
+                    {notice.pending > 0
+                      ? `${notice.pending} cambio${notice.pending === 1 ? '' : 's'} por subir.`
+                      : 'Tus cambios se guardarán aquí.'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDismissedOffline(true)}
+                  aria-label="Ocultar aviso"
+                  className="rounded-full p-1.5 text-slate-500 transition-colors hover:bg-white/[0.06] hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {pendingCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[11px] font-bold text-amber-300">
-                <CloudOff className="w-3 h-3" />
-                {pendingCount}
+            {notice.kind === 'syncing' && (
+              <button type="button" onClick={() => void syncNow()} className="flex items-center gap-3 pr-2 cursor-pointer">
+                <RefreshCw className="h-4 w-4 animate-spin text-sky-300" strokeWidth={1.75} />
+                <span>
+                  Subiendo {notice.pending} cambio{notice.pending === 1 ? '' : 's'}…
+                </span>
+              </button>
+            )}
+
+            {notice.kind === 'synced' && (
+              <span className="flex items-center gap-3 pr-2">
+                <Check className="h-4 w-4 text-emerald-300" strokeWidth={2} />
+                {notice.count === 1 ? 'Se subió 1 cambio.' : `Se subieron ${notice.count} cambios.`}
               </span>
             )}
-            <button
-              onClick={() => setDismissedOffline(true)}
-              aria-label="Ocultar aviso"
-              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Sincronizando al recuperar conexión */}
-      {isOnline && pendingCount > 0 && (
-        <button
-          onClick={syncNow}
-          className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-sky-400/60 bg-slate-950/95 px-3.5 py-2.5 text-xs font-semibold text-sky-200 shadow-2xl shadow-sky-500/20 backdrop-blur-xl hover:bg-slate-900 transition cursor-pointer"
-        >
-          <RefreshCw className="h-4 w-4 text-sky-400 animate-spin shrink-0" />
-          <span>Subiendo {pendingCount} cambio(s)...</span>
-        </button>
-      )}
-
-      {/* Confirmación de sincronización */}
-      {syncMessage && (
-        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-emerald-400/60 bg-slate-950/95 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 shadow-2xl shadow-emerald-500/20 backdrop-blur-xl">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>{syncMessage}</span>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

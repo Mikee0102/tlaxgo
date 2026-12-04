@@ -1,20 +1,12 @@
-import React from 'react';
-import Navbar from '@/components/layout/Navbar'; // 👈 Asegúrate de que esta ruta coincida con la ubicación real de tu componente Navbar
+import Navbar from '@/components/layout/Navbar';
 import AuthGuard from '@/components/auth/AuthGuard';
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard>
-      <div className="min-h-screen bg-slate-950 text-white antialiased flex flex-col">
-        {/* Barra de navegación persistente en todo el dashboard */}
+      <div className="flex min-h-dvh flex-col bg-slate-950 text-slate-200">
         <Navbar />
-
-        {/* Contenido principal de las subrutas */}
-        <main className="flex-1 w-full">{children}</main>
+        <main className="w-full flex-1">{children}</main>
       </div>
     </AuthGuard>
   );

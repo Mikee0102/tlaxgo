@@ -1,9 +1,16 @@
+import Container from '@/components/shared/Container';
+import PageHeader from '@/components/shared/PageHeader';
+
+export const metadata = { title: 'Contacto' };
+
 export default function ContactPage() {
   return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="text-center py-10">
-        <h1 className="text-3xl font-bold">Contact</h1>
-      </div>
-    </div>
+    <Container className="py-20 sm:py-28">
+      <PageHeader
+        eyebrow="Contacto"
+        title="Hablemos"
+        description="¿Tienes una sugerencia, encontraste un dato incorrecto o quieres proponer una ruta? Escríbenos."
+      />
+    </Container>
   );
 }

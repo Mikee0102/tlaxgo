@@ -1,31 +1,87 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { 
-  Menu, 
-  X, 
-  Compass, 
-  UserCircle2, 
-  LogOut, 
-  ShieldCheck, 
-  LayoutDashboard,
-  Sparkles,
-  RefreshCw
-} from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
+import { LayoutDashboard, LogOut, Menu, RefreshCw, ShieldCheck, UserRound, X } from 'lucide-react';
 
 import { useAuth } from '@/hooks/useAuth';
+import Logo from '@/components/shared/Logo';
+import { buttonClasses } from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
+
+const PUBLIC_LINKS = [
+  { href: '/', label: 'Inicio' },
+  { href: '/explore', label: 'Explorar' },
+  { href: '/itinerary', label: 'Itinerarios' },
+];
+
+const PRIVATE_LINKS = [{ href: '/favorites', label: 'Favoritos' }];
+
+function Avatar({ src, name, size = 28 }: { src?: string | null; name?: string | null; size?: number }) {
+  const initial = (name || '?').trim().charAt(0).toUpperCase();
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      referrerPolicy="no-referrer"
+      className="rounded-full object-cover ring-1 ring-white/10"
+      style={{ width: size, height: size }}
+    />
+  ) : (
+    <span
+      className="inline-flex items-center justify-center rounded-full bg-slate-800 text-xs font-medium text-slate-300 ring-1 ring-white/10"
+      style={{ width: size, height: size }}
+    >
+      {initial}
+    </span>
+  );
+}
 
 export default function Navbar() {
   const router = useRouter();
+  const pathname = usePathname();
   const { user, profile, isAdmin, loading, logout } = useAuth();
-  const [isOpen, setIsOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const isAuthenticated = !loading && !!user;
+
+  const links = isAuthenticated ? [...PUBLIC_LINKS, ...PRIVATE_LINKS] : PUBLIC_LINKS;
+  const displayName = profile?.name || user?.displayName || user?.email?.split('@')[0] || 'Mi cuenta';
+  const avatarUrl = profile?.avatar_url || profile?.photoURL || user?.photoURL;
+
+  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
+
+  // Cierra los menús al navegar.
+  useEffect(() => {
+    setMobileOpen(false);
+    setMenuOpen(false);
+  }, [pathname]);
+
+  // Cierra el menú de cuenta al hacer clic fuera o con Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onClick = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setMenuOpen(false);
+    document.addEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   const handleLogout = async () => {
     try {
-      setIsOpen(false);
+      setMenuOpen(false);
+      setMobileOpen(false);
       await logout();
       router.push('/');
       router.refresh();
@@ -34,203 +90,220 @@ export default function Navbar() {
     }
   };
 
-  const handleRefresh = () => {
-    window.location.reload();
-  };
+  const handleRefresh = () => window.location.reload();
 
   return (
-    <header className="sticky top-0 z-50 bg-slate-950/90 backdrop-blur-md border-b border-slate-900">
-      <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-        
-        {/* LOGO */}
-        <div className="flex items-center gap-3">
-          <Link href="/" className="text-xl font-black text-white tracking-wider flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400">
-              <Compass className="w-5 h-5" />
-            </div>
-            Tlaxgo <span className="text-sky-400 font-light text-xs bg-sky-950 border border-sky-900 px-2.5 py-0.5 rounded-full hidden sm:inline-block">60 Municipios</span>
-          </Link>
-        </div>
+    <header className="sticky top-0 z-[1000] border-b border-white/[0.06] bg-slate-950/80 backdrop-blur-xl supports-[backdrop-filter]:bg-slate-950/65">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-5 sm:px-8">
+        <Link href="/" aria-label="Tlax.go, inicio" className="shrink-0">
+          <Logo />
+        </Link>
 
-        {/* NAVEGACIÓN PÚBLICA / GENERAL */}
-        <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-300">
-          <Link href="/" className="hover:text-sky-400 transition cursor-pointer">Inicio</Link>
-          <Link href="/explore" className="hover:text-sky-400 transition cursor-pointer">Explore</Link>
-          <Link href="/itinerary" className="hover:text-sky-400 transition cursor-pointer">Itinerarios</Link>
+        {/* Navegación principal (escritorio) */}
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
+          {links.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={isActive(link.href) ? 'page' : undefined}
+              className={cn(
+                'relative rounded-full px-3.5 py-2 text-sm transition-colors duration-200',
+                isActive(link.href) ? 'text-slate-50' : 'text-slate-400 hover:text-slate-100'
+              )}
+            >
+              {link.label}
+              {isActive(link.href) && (
+                <motion.span
+                  layoutId="nav-active"
+                  className="absolute inset-x-3.5 -bottom-[13px] h-px bg-sky-400"
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                />
+              )}
+            </Link>
+          ))}
         </nav>
 
-        {/* CONTROLES DE USUARIO / ACCIONES (DESKTOP) */}
-        <div className="hidden md:flex items-center gap-3">
+        {/* Acciones (escritorio) */}
+        <div className="hidden items-center gap-2 md:flex">
           <button
             type="button"
             onClick={handleRefresh}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-800 text-slate-400 transition hover:border-slate-600 hover:bg-slate-900 hover:text-slate-200"
+            className={buttonClasses('ghost', 'icon')}
             aria-label="Actualizar página"
             title="Actualizar página"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-4 w-4" strokeWidth={1.75} />
           </button>
+
           {isAuthenticated ? (
-            <div className="flex items-center gap-2.5">
-              {/* BADGE DE ROL */}
-              {isAdmin ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                  Admin
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/10 text-sky-300 border border-sky-500/30">
-                  <Sparkles className="w-3.5 h-3.5 text-sky-400" />
-                  Turista
-                </span>
-              )}
-
-              {/* ACCESO AL DASHBOARD */}
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-sky-500/40 hover:text-sky-300"
-              >
-                <LayoutDashboard className="h-4 w-4" />
-                Panel
-              </Link>
-
-              {/* PERFIL */}
-              <Link
-                href="/profile"
-                className="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-sky-500/40 hover:text-sky-300"
-                title={profile?.name || user?.email || 'Mi Perfil'}
-              >
-                {profile?.avatar_url ? (
-                  <img
-                    src={profile.avatar_url}
-                    alt="Avatar"
-                    className="h-5 w-5 rounded-full object-cover"
-                  />
-                ) : (
-                  <UserCircle2 className="h-4 w-4" />
-                )}
-                <span className="max-w-[100px] truncate">
-                  {profile?.name?.split(' ')[0] || 'Perfil'}
-                </span>
-              </Link>
-
-              {/* BOTÓN CERRAR SESIÓN */}
+            <div className="relative" ref={menuRef}>
               <button
                 type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 border border-slate-800 px-3 py-2 text-sm font-medium text-slate-400 transition hover:bg-red-950/40 hover:text-red-300 hover:border-red-800/40"
-                title="Cerrar sesión"
+                onClick={() => setMenuOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-sm text-slate-300 transition-colors hover:bg-white/[0.05] hover:text-slate-50 cursor-pointer"
               >
-                <LogOut className="h-4 w-4" />
+                <Avatar src={avatarUrl} name={displayName} />
+                <span className="max-w-[120px] truncate">{displayName.split(' ')[0]}</span>
+                {isAdmin && <ShieldCheck className="h-3.5 w-3.5 text-amber-300" aria-label="Administrador" />}
               </button>
+
+              <AnimatePresence>
+                {menuOpen && (
+                  <motion.div
+                    role="menu"
+                    initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="absolute right-0 mt-2 w-60 origin-top-right overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 p-1.5 backdrop-blur-xl"
+                  >
+                    <div className="px-3 py-2.5">
+                      <p className="truncate text-sm font-medium text-slate-100">{displayName}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {isAdmin ? 'Administrador' : user?.email}
+                      </p>
+                    </div>
+                    <div className="my-1 h-px bg-white/[0.06]" />
+                    <MenuLink href="/dashboard" icon={<LayoutDashboard className="h-4 w-4" />}>
+                      {isAdmin ? 'Panel de administración' : 'Mi panel'}
+                    </MenuLink>
+                    <MenuLink href="/profile" icon={<UserRound className="h-4 w-4" />}>
+                      Mi perfil
+                    </MenuLink>
+                    <div className="my-1 h-px bg-white/[0.06]" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-slate-400 transition-colors hover:bg-white/[0.05] hover:text-red-300 cursor-pointer"
+                    >
+                      <LogOut className="h-4 w-4" strokeWidth={1.75} />
+                      Cerrar sesión
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           ) : !loading ? (
-            <Link
-              href="/login"
-              className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-6 py-2.5 rounded-full text-xs transition shadow-lg shadow-sky-500/20 inline-block cursor-pointer"
-            >
-              Login
-            </Link>
-          ) : null}
+            <>
+              <Link href="/login" className={buttonClasses('ghost', 'sm')}>
+                Iniciar sesión
+              </Link>
+              <Link href="/register" className={buttonClasses('primary', 'sm')}>
+                Crear cuenta
+              </Link>
+            </>
+          ) : (
+            <span className="h-8 w-24 animate-pulse rounded-full bg-white/[0.04]" />
+          )}
         </div>
 
-        {/* BOTÓN MENÚ MÓVIL */}
-        <div className="md:hidden flex items-center gap-1">
+        {/* Controles móviles */}
+        <div className="flex items-center gap-1 md:hidden">
           <button
             type="button"
             onClick={handleRefresh}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-900 hover:text-slate-200"
+            className={buttonClasses('ghost', 'icon')}
             aria-label="Actualizar página"
-            title="Actualizar página"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-4 w-4" strokeWidth={1.75} />
           </button>
           <button
-            onClick={() => setIsOpen(!isOpen)}
-            className="text-slate-300 hover:text-white p-2"
-            aria-label="Menú"
+            type="button"
+            onClick={() => setMobileOpen((open) => !open)}
+            className={buttonClasses('ghost', 'icon')}
+            aria-label={mobileOpen ? 'Cerrar menú' : 'Abrir menú'}
+            aria-expanded={mobileOpen}
           >
-            {isOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            {mobileOpen ? <X className="h-5 w-5" strokeWidth={1.75} /> : <Menu className="h-5 w-5" strokeWidth={1.75} />}
           </button>
         </div>
       </div>
 
-      {/* MENÚ DESPLEGABLE (MÓVIL) */}
-      {isOpen && (
-        <div className="md:hidden bg-slate-900 border-b border-slate-800 px-6 py-6 space-y-4 shadow-2xl">
-          {isAuthenticated && (
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                {profile?.avatar_url ? (
-                  <img
-                    src={profile.avatar_url}
-                    alt="Avatar"
-                    className="h-7 w-7 rounded-full object-cover"
-                  />
-                ) : (
-                  <UserCircle2 className="h-6 w-6 text-slate-400" />
-                )}
-                <span className="text-sm font-medium text-white">
-                  {profile?.name || user?.email}
-                </span>
-              </div>
-
-              {isAdmin ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30">
-                  <ShieldCheck className="w-3 h-3 text-amber-400" /> Admin
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/10 text-sky-300 border border-sky-500/30">
-                  <Sparkles className="w-3 h-3 text-sky-400" /> Turista
-                </span>
+      {/* Menú móvil */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden border-t border-white/[0.06] md:hidden"
+          >
+            <div className="space-y-6 px-5 py-6">
+              {isAuthenticated && (
+                <div className="flex items-center gap-3">
+                  <Avatar src={avatarUrl} name={displayName} size={36} />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-100">{displayName}</p>
+                    <p className="truncate text-xs text-slate-500">{isAdmin ? 'Administrador' : user?.email}</p>
+                  </div>
+                </div>
               )}
+
+              <nav className="flex flex-col" aria-label="Principal móvil">
+                {links.map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={cn(
+                      'border-b border-white/[0.05] py-3 text-[15px] transition-colors',
+                      isActive(link.href) ? 'text-slate-50' : 'text-slate-400'
+                    )}
+                  >
+                    {link.label}
+                  </Link>
+                ))}
+                {isAuthenticated && (
+                  <>
+                    <Link href="/dashboard" className="border-b border-white/[0.05] py-3 text-[15px] text-slate-400">
+                      {isAdmin ? 'Panel de administración' : 'Mi panel'}
+                    </Link>
+                    <Link href="/profile" className="border-b border-white/[0.05] py-3 text-[15px] text-slate-400">
+                      Mi perfil
+                    </Link>
+                  </>
+                )}
+              </nav>
+
+              {isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex items-center gap-2 text-sm text-slate-400 hover:text-red-300 cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" strokeWidth={1.75} />
+                  Cerrar sesión
+                </button>
+              ) : !loading ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <Link href="/login" className={buttonClasses('secondary', 'md')}>
+                    Iniciar sesión
+                  </Link>
+                  <Link href="/register" className={buttonClasses('primary', 'md')}>
+                    Crear cuenta
+                  </Link>
+                </div>
+              ) : null}
             </div>
-          )}
-
-          <Link href="/" onClick={() => setIsOpen(false)} className="block text-slate-300 hover:text-sky-400 text-sm font-medium">Inicio</Link>
-          <Link href="/explore" onClick={() => setIsOpen(false)} className="block text-slate-300 hover:text-sky-400 text-sm font-medium">Explore</Link>
-          <Link href="/itinerary" onClick={() => setIsOpen(false)} className="block text-slate-300 hover:text-sky-400 text-sm font-medium">Itinerarios</Link>
-
-          {isAuthenticated ? (
-            <div className="pt-2 space-y-3 border-t border-slate-800">
-              <Link 
-                href="/dashboard" 
-                onClick={() => setIsOpen(false)} 
-                className="flex items-center gap-2 text-sky-400 hover:text-sky-300 text-sm font-semibold"
-              >
-                <LayoutDashboard className="h-4 w-4" />
-                {isAdmin ? 'Panel de Administración' : 'Mi Panel de Turista'}
-              </Link>
-              
-              <Link 
-                href="/profile" 
-                onClick={() => setIsOpen(false)} 
-                className="flex items-center gap-2 text-slate-300 hover:text-sky-400 text-sm font-medium"
-              >
-                <UserCircle2 className="h-4 w-4" />
-                Mi Perfil
-              </Link>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex items-center gap-2 w-full text-left text-red-400 hover:text-red-300 text-sm font-medium pt-2"
-              >
-                <LogOut className="h-4 w-4" />
-                Cerrar sesión
-              </button>
-            </div>
-          ) : !loading ? (
-            <Link 
-              href="/" 
-              onClick={() => setIsOpen(false)} 
-              className="block text-center bg-sky-500 text-slate-950 font-bold py-2 rounded-xl text-sm"
-            >
-              Iniciar sesión
-            </Link>
-          ) : null}
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
+  );
+}
+
+function MenuLink({ href, icon, children }: { href: string; icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      role="menuitem"
+      className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-300 transition-colors hover:bg-white/[0.05] hover:text-slate-50 [&_svg]:text-slate-500"
+    >
+      {icon}
+      {children}
+    </Link>
   );
 }

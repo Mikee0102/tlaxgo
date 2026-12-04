@@ -1,189 +1,159 @@
 'use client';
 
-import { useState, useEffect, useTransition, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState, useDeferredValue } from 'react';
+import { useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { Place, PlaceCategory } from '../../../types/place';
-import { fetchPlacesFromOverpass } from '../../../services/places.service';
-import SearchBar from '../../../components/map/SearchBar';
-import Filters from '../../../components/map/Filters';
-import PlaceCard from '../../../components/map/PlaceCard';
+import { CloudOff, History } from 'lucide-react';
 
-const Map = dynamic(() => import('../../../components/map/Map'), {
+import { Place } from '@/types/place';
+import { loadPlaces, PlacesSource } from '@/services/places.service';
+import SearchBar from '@/components/map/SearchBar';
+import Filters from '@/components/map/Filters';
+import PlaceCard from '@/components/map/PlaceCard';
+import { FilterId } from '@/components/map/categories';
+import PageLoader from '@/components/ui/Loader';
+
+const Map = dynamic(() => import('@/components/map/Map'), {
   ssr: false,
-  loading: () => (
-    <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 gap-3">
-      <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-sky-600"></div>
-      <p className="text-slate-600 text-sm font-medium animate-pulse">
-        Inicializando mapa de Tlaxcala...
-      </p>
-    </div>
-  ),
+  loading: () => <PageLoader className="h-full min-h-0" label="Preparando el mapa…" />,
 });
 
 const normalizeText = (text?: string) =>
   (text ?? '')
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .trim();
 
+function readFavoriteIds(): Set<string> {
+  try {
+    const saved: Array<{ id: string | number }> = JSON.parse(localStorage.getItem('tlaxgo_favorites') || '[]');
+    return new Set(saved.map((fav) => String(fav.id)));
+  } catch {
+    return new Set();
+  }
+}
+
+function formatSavedAt(iso?: string) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+}
+
 function ExploreContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const latParam = searchParams.get('lat');
   const lonParam = searchParams.get('lon');
+  const queryParam = searchParams.get('q') ?? '';
 
-  const [hasMounted, setHasMounted] = useState(false);
   const [allPlaces, setAllPlaces] = useState<Place[]>([]);
-  const [filteredPlaces, setFilteredPlaces] = useState<Place[]>([]);
+  const [source, setSource] = useState<PlacesSource>('network');
+  const [savedAt, setSavedAt] = useState<string | undefined>();
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
-  
-  const [searchTerm, setSearchTerm] = useState('');
-  const [activeCategory, setActiveCategory] = useState<PlaceCategory | 'all' | 'favorites'>('all');
-  
+  const [searchTerm, setSearchTerm] = useState(queryParam);
+  const [activeCategory, setActiveCategory] = useState<FilterId>('all');
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  const [isPending, startTransition] = useTransition();
+  const deferredSearch = useDeferredValue(searchTerm);
 
   useEffect(() => {
-    setHasMounted(true);
-    document.documentElement.classList.remove('dark');
-  }, []);
+    let cancelled = false;
+    (async () => {
+      setIsLoading(true);
+      const result = await loadPlaces();
+      if (cancelled) return;
+      setAllPlaces(result.places);
+      setSource(result.source);
+      setSavedAt(result.savedAt);
 
-  useEffect(() => {
-    if (!hasMounted) return;
-
-    async function loadData() {
-      try {
-        setIsLoading(true);
-        const data = await fetchPlacesFromOverpass();
-        setAllPlaces(data);
-        setFilteredPlaces(data);
-
-        if (latParam && lonParam) {
-          const lat = parseFloat(latParam);
-          const lon = parseFloat(lonParam);
-
-          if (!isNaN(lat) && !isNaN(lon)) {
-            const matchedPlace = data.find(
-              (p) => Math.abs(p.lat - lat) < 0.0001 && Math.abs(p.lon - lon) < 0.0001
-            );
-
-            if (matchedPlace) {
-              setSelectedPlace(matchedPlace);
-            } else {
-              setSelectedPlace({
-                id: 'custom-view-place',
-                name: 'Lugar Turístico Guardado',
-                category: 'other',
-                description: 'Ubicación seleccionada desde tu panel de control.',
-                lat,
-                lon,
-                address: 'Tlaxcala, México'
-              } as Place);
-            }
-          }
-        }
-      } catch (error) {
-        console.error('Error al inicializar los datos:', error);
-      } finally {
-        setIsLoading(false);
+      // Llegada desde "Ver en mapa": selecciona el lugar por coordenadas.
+      const lat = latParam ? parseFloat(latParam) : NaN;
+      const lon = lonParam ? parseFloat(lonParam) : NaN;
+      if (!isNaN(lat) && !isNaN(lon)) {
+        const match = result.places.find((p) => Math.abs(p.lat - lat) < 0.0001 && Math.abs(p.lon - lon) < 0.0001);
+        setSelectedPlace(
+          match ??
+            ({
+              id: 'custom-view-place',
+              name: 'Lugar guardado',
+              category: 'other',
+              description: 'Ubicación seleccionada desde tu panel.',
+              lat,
+              lon,
+              address: 'Tlaxcala, México',
+            } as Place)
+        );
       }
+      setIsLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [latParam, lonParam]);
+
+  useEffect(() => {
+    if (activeCategory === 'favorites') setFavoriteIds(readFavoriteIds());
+  }, [activeCategory, selectedPlace]);
+
+  const filteredPlaces = useMemo(() => {
+    let result = allPlaces;
+    if (activeCategory === 'favorites') {
+      result = result.filter((place) => favoriteIds.has(String(place.id)));
+    } else if (activeCategory !== 'all') {
+      result = result.filter((place) => place.category === activeCategory);
     }
-    loadData();
-  }, [hasMounted, latParam, lonParam]);
 
-  useEffect(() => {
-    if (!hasMounted) return;
+    const query = normalizeText(deferredSearch);
+    if (query) {
+      result = result.filter((place) =>
+        [place.name, place.description, place.address, place.municipality].some((field) =>
+          normalizeText(field).includes(query)
+        )
+      );
+    }
+    return result;
+  }, [allPlaces, activeCategory, favoriteIds, deferredSearch]);
 
-    startTransition(() => {
-      let result = allPlaces;
-
-      if (activeCategory === 'favorites') {
-        const savedFavorites: Place[] = JSON.parse(localStorage.getItem('tlaxgo_favorites') || '[]');
-        const favIds = new Set(savedFavorites.map((fav) => fav.id));
-        result = result.filter((place) => favIds.has(place.id));
-      } else if (activeCategory !== 'all') {
-        result = result.filter((place) => place.category === activeCategory);
-      }
-
-      const query = normalizeText(searchTerm);
-      if (query !== '') {
-        result = result.filter((place) => {
-          const name = normalizeText(place.name);
-          const description = normalizeText(place.description);
-          const address = normalizeText(place.address);
-          const municipality = normalizeText(
-            (place as any).municipality || (place as any).municipio || (place as any).city
-          );
-
-          return (
-            name.includes(query) ||
-            description.includes(query) ||
-            address.includes(query) ||
-            municipality.includes(query)
-          );
-        });
-      }
-
-      setFilteredPlaces(result);
-    });
-  }, [searchTerm, activeCategory, allPlaces, hasMounted]);
-
-  if (!hasMounted) {
-    return (
-      <main className="relative flex flex-col h-[calc(100vh-80px)] w-full overflow-hidden bg-slate-50 items-center justify-center">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-sky-600"></div>
-      </main>
-    );
-  }
+  const fitKey = deferredSearch.trim() ? `${deferredSearch}|${activeCategory}` : undefined;
 
   return (
-    <main className="relative flex flex-col h-[calc(100vh-80px)] w-full overflow-hidden bg-slate-50 text-slate-900">
-      <div className="absolute top-16 sm:top-4 left-16 right-4 z-[9999] max-w-xl mx-auto flex flex-col gap-3">
-        <SearchBar value={searchTerm} onChange={setSearchTerm} />
-        <Filters activeCategory={activeCategory} onCategoryChange={setActiveCategory} />
+    <div className="relative h-[calc(100dvh-4rem)] w-full overflow-hidden bg-slate-950">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] p-3 sm:p-4">
+        <div className="pointer-events-auto mx-auto flex max-w-xl flex-col gap-2">
+          <SearchBar value={searchTerm} onChange={setSearchTerm} resultCount={filteredPlaces.length} />
+          <Filters activeCategory={activeCategory} onCategoryChange={setActiveCategory} />
+          {!isLoading && source !== 'network' && (
+            <p className="flex w-fit items-center gap-2 rounded-full border border-white/10 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-400 backdrop-blur-xl">
+              {source === 'cache' ? (
+                <>
+                  <History className="h-3.5 w-3.5 text-amber-300" strokeWidth={1.75} />
+                  Mostrando lugares guardados el {formatSavedAt(savedAt)}
+                </>
+              ) : (
+                <>
+                  <CloudOff className="h-3.5 w-3.5 text-amber-300" strokeWidth={1.75} />
+                  Sin conexión: solo algunos lugares disponibles
+                </>
+              )}
+            </p>
+          )}
+        </div>
       </div>
 
-      <div className="flex-1 w-full h-full">
-        {isLoading ? (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 gap-3">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-sky-600"></div>
-            <p className="text-slate-500 text-sm font-medium animate-pulse">
-              Obteniendo atractivos de Overpass API...
-            </p>
-          </div>
-        ) : (
-          <Map
-            places={filteredPlaces}
-            selectedPlace={selectedPlace}
-            onSelectPlace={setSelectedPlace}
-          />
-        )}
-      </div>
+      {isLoading ? (
+        <PageLoader className="h-full min-h-0" label="Buscando atractivos de Tlaxcala…" />
+      ) : (
+        <Map places={filteredPlaces} selectedPlace={selectedPlace} onSelectPlace={setSelectedPlace} fitKey={fitKey} />
+      )}
 
       <PlaceCard place={selectedPlace} onClose={() => setSelectedPlace(null)} />
-
-      {isPending && (
-        <div className="absolute top-28 right-4 z-[9999] bg-white/90 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-xl border border-slate-200 text-xs text-sky-600 font-medium animate-pulse">
-          Actualizando mapa...
-        </div>
-      )}
-    </main>
+    </div>
   );
 }
 
 export default function ExplorePage() {
   return (
-    <Suspense fallback={
-      <div className="w-full h-[calc(100vh-80px)] flex flex-col items-center justify-center bg-slate-50 gap-3">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-sky-600"></div>
-        <p className="text-slate-600 text-sm font-medium">Cargando explorador...</p>
-      </div>
-    }>
+    <Suspense fallback={<PageLoader className="h-[calc(100dvh-4rem)]" label="Cargando…" />}>
       <ExploreContent />
     </Suspense>
   );
 }
-
-

@@ -1,7 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Image from 'next/image';
-import { MapPin, Sparkles, Calendar, Compass } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowUpRight, Search } from 'lucide-react';
+
+import Reveal from '@/components/shared/Reveal';
+import { cn } from '@/lib/cn';
 
 interface MunicipioDetalle {
   id: number;
@@ -143,13 +147,16 @@ const imagenesMunicipio: Record<string, string> = {
 
 type Estacion = 'todas' | 'primavera' | 'verano' | 'otono' | 'invierno';
 
-const estaciones: Array<{ id: Estacion; label: string; emoji: string }> = [
-  { id: 'todas', label: 'Todos', emoji: '🌎' },
-  { id: 'primavera', label: 'Primavera', emoji: '🌸' },
-  { id: 'verano', label: 'Verano', emoji: '☀️' },
-  { id: 'otono', label: 'Otoño', emoji: '🍂' },
-  { id: 'invierno', label: 'Invierno', emoji: '❄️' },
+const estaciones: Array<{ id: Estacion; label: string }> = [
+  { id: 'todas', label: 'Todo el año' },
+  { id: 'primavera', label: 'Primavera' },
+  { id: 'verano', label: 'Verano' },
+  { id: 'otono', label: 'Otoño' },
+  { id: 'invierno', label: 'Invierno' },
 ];
+
+const normalizar = (texto: string) =>
+  texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const obtenerEstacion = (texto: string): Estacion => {
   const valor = texto.toLowerCase();
@@ -159,16 +166,6 @@ const obtenerEstacion = (texto: string): Estacion => {
   if (valor.includes('otoño') || valor.includes('septiembre') || valor.includes('octubre') || valor.includes('noviembre')) return 'otono';
   if (valor.includes('invierno') || valor.includes('diciembre') || valor.includes('enero') || valor.includes('febrero')) return 'invierno';
   return 'todas';
-};
-
-const slugify = (text: string) => {
-  return text
-    .normalize('NFD') // descomponer acentos
-    .replace(/\p{Diacritic}/gu, '') // eliminar diacríticos
-    .replace(/[^a-zA-Z0-9\s-]/g, '') // quitar caracteres no alfanuméricos
-    .trim()
-    .replace(/\s+/g, '-')
-    .toLowerCase();
 };
 
 const obtenerImagenMunicipio = (municipio: string, imagen?: string) => {
@@ -185,175 +182,133 @@ export default function MunicipiosUnicos() {
   const [busqueda, setBusqueda] = useState('');
   const [estacionSeleccionada, setEstacionSeleccionada] = useState<Estacion>('todas');
 
-  const filtrados = los60Municipios.filter((m) => {
-    const coincideBusqueda =
-      m.municipio.toLowerCase().includes(busqueda.toLowerCase()) ||
-      m.lugarUnico.toLowerCase().includes(busqueda.toLowerCase()) ||
-      m.descripcion.toLowerCase().includes(busqueda.toLowerCase()) ||
-      m.mejorEpoca.toLowerCase().includes(busqueda.toLowerCase()) ||
-      m.feriaFecha.toLowerCase().includes(busqueda.toLowerCase());
-
-    const coincideEstacion =
-      estacionSeleccionada === 'todas' || obtenerEstacion(m.mejorEpoca) === estacionSeleccionada;
-
-    return coincideBusqueda && coincideEstacion;
-  });
+  const filtrados = useMemo(() => {
+    const q = normalizar(busqueda.trim());
+    return los60Municipios.filter((m) => {
+      const coincideBusqueda =
+        q === '' ||
+        [m.municipio, m.lugarUnico, m.descripcion, m.mejorEpoca, m.feriaFecha].some((campo) =>
+          normalizar(campo).includes(q)
+        );
+      const coincideEstacion =
+        estacionSeleccionada === 'todas' || obtenerEstacion(m.mejorEpoca) === estacionSeleccionada;
+      return coincideBusqueda && coincideEstacion;
+    });
+  }, [busqueda, estacionSeleccionada]);
 
   return (
-    <section id="municipios" className="w-full bg-slate-950 py-16">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-10">
-          <span className="text-sky-400 font-semibold tracking-widest text-xs uppercase block mb-3">
-            Directorio Oficial
-          </span>
-          <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight text-white mb-4">
-            Directorio de <span className="text-sky-400">Municipios</span>
-          </h2>
-          <p className="text-slate-300 text-sm md:text-base leading-relaxed mb-8">
-            Explora los municipios por estación del año y encuentra los destinos ideales para tu viaje.
-          </p>
+    <section id="municipios" className="scroll-mt-20 border-t border-white/[0.06]">
+      <div className="mx-auto max-w-6xl px-5 pt-24 sm:px-8 sm:pt-32">
+        <Reveal className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-xl">
+            <p className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-slate-500">Los 60 municipios</p>
+            <h2 className="font-display text-4xl leading-tight text-slate-50 sm:text-5xl">
+              Cada municipio tiene su temporada.
+            </h2>
+          </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 mb-8">
+          <label className="relative block w-full lg:max-w-xs">
+            <span className="sr-only">Buscar municipio</span>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" strokeWidth={1.75} />
+            <input
+              type="search"
+              placeholder="Buscar municipio, lugar o feria"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              className="h-11 w-full rounded-full border border-white/10 bg-white/[0.02] pl-10 pr-4 text-sm text-slate-100 placeholder:text-slate-500 transition-colors hover:border-white/15 focus:border-sky-400/60 focus:outline-none"
+            />
+          </label>
+        </Reveal>
+
+        <div className="mt-10 flex items-center justify-between gap-6">
+          <div role="tablist" aria-label="Filtrar por temporada" className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1">
             {estaciones.map((estacion) => {
               const activo = estacionSeleccionada === estacion.id;
               return (
                 <button
                   key={estacion.id}
                   type="button"
+                  role="tab"
+                  aria-selected={activo}
                   onClick={() => setEstacionSeleccionada(estacion.id)}
-                  className={`px-4 py-2 rounded-full text-sm font-semibold transition ${
-                    activo
-                      ? 'bg-sky-500 text-slate-950 shadow-lg shadow-sky-500/20'
-                      : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-sky-500/50 hover:text-white'
-                  }`}
+                  className={cn(
+                    'relative shrink-0 rounded-full px-4 py-1.5 text-[13px] transition-colors duration-200 cursor-pointer',
+                    activo ? 'text-slate-950' : 'text-slate-400 hover:text-slate-100'
+                  )}
                 >
-                  {estacion.emoji} {estacion.label}
+                  {activo && (
+                    <motion.span
+                      layoutId="estacion-tab"
+                      className="absolute inset-0 rounded-full bg-slate-100"
+                      transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                    />
+                  )}
+                  <span className="relative">{estacion.label}</span>
                 </button>
               );
             })}
           </div>
-
-          <input 
-            type="text"
-            placeholder="Busca por municipio, lugar único o feria (ej. Apizaco, Huamantla, Tlaxcala)..."
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            className="w-full max-w-xl px-6 py-4 rounded-full bg-slate-900 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 transition shadow-xl text-sm"
-          />
-        </div>
-
-        <div className="mb-8 text-center">
-          <p className="text-sm text-slate-400">
-            Mostrando <span className="text-sky-400 font-semibold">{filtrados.length}</span>{' '}
-            municipios{' '}
-            {estacionSeleccionada === 'todas' ? 'en total' : `en ${estaciones.find((e) => e.id === estacionSeleccionada)?.label.toLowerCase()}`}
+          <p className="hidden shrink-0 text-[13px] tabular-nums text-slate-500 sm:block">
+            {filtrados.length} de {los60Municipios.length}
           </p>
         </div>
-
-        {filtrados.length > 0 ? (
-          <div className="relative">
-            <div className="absolute inset-y-0 left-0 w-10 bg-linear-to-r from-slate-950 to-transparent pointer-events-none z-10" />
-            <div className="absolute inset-y-0 right-0 w-10 bg-linear-to-l from-slate-950 to-transparent pointer-events-none z-10" />
-            <div className="overflow-x-auto pb-6 scrollbar-thin scrollbar-track-slate-900 scrollbar-thumb-slate-700/70">
-              <div className="flex justify-start md:justify-center gap-6 min-w-max px-4">
-              {filtrados.map((item) => {
-                const imageSrc = obtenerImagenMunicipio(item.municipio, item.imagen);
-
-                return (
-                  <div 
-                    key={item.id}
-                    className="group w-80 bg-linear-to-b from-slate-900/90 via-slate-900 to-slate-950 rounded-3xl p-6 border border-slate-800/80 flex flex-col justify-between hover:border-sky-500/60 hover:shadow-[0_20px_50px_rgba(14,165,233,0.15)] hover:-translate-y-1.5 transition-all duration-300 relative overflow-hidden text-center"
-                  >
-                    <div className="absolute top-0 left-0 right-0 h-0.5 bg-linear-to-r from-transparent via-sky-500/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-
-                    <div>
-                      {/* Imagen o Fallback del municipio */}
-                      <div className="mb-5 overflow-hidden rounded-3xl h-44 bg-slate-950 border border-slate-800 flex items-center justify-center relative">
-                        {imageSrc ? (
-                          <Image
-                            src={imageSrc}
-                            alt={`Imagen de ${item.municipio}`}
-                            width={320}
-                            height={220}
-                            className="w-full h-44 object-cover"
-                            onError={(e) => {
-                              // Oculta la imagen rota si el archivo no se encuentra en public
-                              e.currentTarget.style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          <div className="flex flex-col items-center justify-center text-slate-500 gap-2">
-                            <Compass className="w-8 h-8 text-sky-500/40" />
-                            <span className="text-xs uppercase tracking-wider font-semibold">{item.municipio}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between mb-4">
-                        <span className="text-[10px] font-bold tracking-[0.2em] text-sky-400 uppercase bg-sky-950/40 px-3 py-1 rounded-full border border-sky-900/40">
-                          N° {item.id}
-                        </span>
-                        <span className="bg-slate-950 text-sky-300 border border-slate-800 px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-1.5 shadow-inner">
-                          <Sparkles className="w-3 h-3 text-sky-400" />
-                          {item.mejorEpoca}
-                        </span>
-                      </div>
-
-                      <div className="mb-4">
-                        <h3 className="text-xl font-bold text-white tracking-tight leading-snug group-hover:text-sky-300 transition-colors">
-                          {item.municipio}
-                        </h3>
-                      </div>
-
-                      <div className="mb-4 rounded-2xl border border-sky-500/20 bg-sky-950/20 p-3.5 backdrop-blur-sm transition-colors group-hover:border-sky-500/40">
-                        <p className="text-xs text-sky-100 font-medium leading-relaxed flex items-start gap-2">
-                          <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
-                          <span><strong className="text-sky-300 font-semibold">Lugar Único:</strong> {item.lugarUnico}</span>
-                        </p>
-                      </div>
-
-                      <p className="text-slate-300 text-xs md:text-sm leading-relaxed mb-6 line-clamp-3">
-                        {item.descripcion}
-                      </p>
-                    </div>
-
-                    <div className="border-t border-slate-800/80 pt-4 mt-auto">
-                      <div className="flex items-center justify-between text-xs mb-4">
-                        <span className="text-slate-400 flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                          Feria Patronal
-                        </span>
-                        <span
-                          className="text-sky-300 font-semibold text-right"
-                          title={item.feriaFecha}
-                          aria-label={`Fecha: ${item.feriaFecha}`}
-                        >
-                          {item.feriaFecha}
-                        </span>
-                      </div>
-
-                      <a
-                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${item.municipio}, Tlaxcala`)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 py-2.5 px-4 text-xs font-semibold text-sky-300 transition-all duration-200 hover:bg-sky-500 hover:text-slate-950 shadow-sm"
-                      >
-                        <MapPin className="h-4 w-4" />
-                        Ver en mapa
-                      </a>
-                    </div>
-                  </div>
-                );
-              })}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="text-center py-16 bg-slate-900/40 border border-slate-800/80 rounded-3xl max-w-md mx-auto">
-            <p className="text-slate-400 text-sm">No se encontraron municipios con ese criterio de búsqueda o temporada.</p>
-          </div>
-        )}
       </div>
+
+      {filtrados.length > 0 ? (
+        <div className="no-scrollbar mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-px-5 px-5 pb-24 sm:scroll-px-8 sm:px-8 sm:pb-32 lg:px-[max(2rem,calc((100vw-72rem)/2+2rem))]">
+          {filtrados.map((item) => {
+            const imageSrc = obtenerImagenMunicipio(item.municipio, item.imagen);
+            return (
+              <article key={item.id} className="group w-[272px] shrink-0 snap-start">
+                <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-slate-900">
+                  <Image
+                    src={imageSrc}
+                    alt={item.municipio}
+                    fill
+                    sizes="272px"
+                    className="object-cover transition-transform duration-[1200ms] ease-out-soft group-hover:scale-[1.04]"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                </div>
+
+                <div className="mt-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="text-[15px] font-medium leading-snug text-slate-100">{item.municipio}</h3>
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${item.municipio}, Tlaxcala`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Ver ${item.municipio} en el mapa`}
+                      className="-mr-1 rounded-full p-1 text-slate-600 transition-colors hover:text-sky-300"
+                    >
+                      <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
+                    </a>
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-slate-400">{item.lugarUnico}</p>
+                  <dl className="mt-4 space-y-1 border-t border-white/[0.06] pt-3 text-[13px]">
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-slate-600">Feria</dt>
+                      <dd className="text-right text-slate-300">{item.feriaFecha}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-slate-600">Mejor época</dt>
+                      <dd className="text-right text-slate-300">{item.mejorEpoca}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8 sm:pb-32">
+          <p className="rounded-2xl border border-dashed border-white/10 py-14 text-center text-sm text-slate-500">
+            Ningún municipio coincide con esa búsqueda o temporada.
+          </p>
+        </div>
+      )}
     </section>
   );
 }

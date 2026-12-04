@@ -1,82 +1,147 @@
-const CACHE_NAME = 'tlaxgo-cache-v5';
+/* Service worker de Tlax.go (escrito a mano; next-pwa no se ejecuta con Turbopack). */
+const CACHE_VERSION = 'v6';
+const PAGES_CACHE = `tlaxgo-pages-${CACHE_VERSION}`;
+const ASSETS_CACHE = `tlaxgo-assets-${CACHE_VERSION}`;
+const OFFLINE_URL = '/offline.html';
 
-const PRECACHE_URLS = [
+// Pantallas que deben abrir aunque no haya red.
+const PRECACHE_PAGES = [
   '/',
+  '/login',
+  '/register',
   '/explore',
   '/itinerary',
   '/favorites',
   '/dashboard',
+  '/profile',
 ];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS))
+const PRECACHE_ASSETS = [
+  OFFLINE_URL,
+  '/manifest.webmanifest',
+  '/icons/icon1.png',
+  '/icons/icon2.png',
+  '/hero.jpg',
+];
+
+// Extrae los JS/CSS de Next que necesita cada página para funcionar sin red.
+const NEXT_ASSET_RE = /\/_next\/static\/[^"'\s)]+/g;
+
+async function precache() {
+  const pages = await caches.open(PAGES_CACHE);
+  const assets = await caches.open(ASSETS_CACHE);
+  const discovered = new Set(PRECACHE_ASSETS);
+
+  // Una página que falle no debe tumbar la instalación completa.
+  await Promise.all(
+    PRECACHE_PAGES.map(async (url) => {
+      try {
+        const response = await fetch(url, { cache: 'reload' });
+        if (!response.ok) return;
+        const html = await response.clone().text();
+        (html.match(NEXT_ASSET_RE) || []).forEach((asset) => discovered.add(asset));
+        await pages.put(url, response);
+      } catch (error) {
+        console.warn('[sw] No se pudo precargar', url, error);
+      }
+    })
   );
-  self.skipWaiting();
+
+  await Promise.all(
+    [...discovered].map((url) =>
+      assets.add(url).catch((error) => console.warn('[sw] No se pudo precargar', url, error))
+    )
+  );
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) =>
-      Promise.all(
-        cacheNames
-          .filter((name) => name !== CACHE_NAME)
-          .map((name) => caches.delete(name))
+    caches
+      .keys()
+      .then((names) =>
+        Promise.all(
+          names
+            .filter((name) => name.startsWith('tlaxgo-') && name !== PAGES_CACHE && name !== ASSETS_CACHE)
+            .map((name) => caches.delete(name))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
 });
+
+function isCacheable(response) {
+  return response && response.status === 200 && response.type === 'basic';
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // 1. Solo peticiones GET del mismo origen
+  // Solo GET del mismo origen. Firebase, Overpass y los mosaicos del mapa van directo.
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname === '/sw.js' || url.pathname.startsWith('/_next/webpack-hmr')) return;
 
-  // 2. NUNCA interceptar ni cachear archivos internos de Next.js (chunks, HMR, RSC)
-  // Esto elimina el bucle infinito de recargas en `pnpm run dev`
-  if (
-    url.pathname.startsWith('/_next/') ||
-    url.searchParams.has('_rsc') ||
-    url.pathname === '/sw.js'
-  ) {
-    return;
-  }
-
-  // 3. Navegación entre pantallas HTML (Network-First con respaldo en caché)
+  // 1. Navegación: red primero, luego copia guardada, luego página offline.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
+        .then((response) => {
+          if (isCacheable(response)) {
+            const copy = response.clone();
+            caches.open(PAGES_CACHE).then((cache) => cache.put(url.pathname, copy));
           }
-          return networkResponse;
+          return response;
         })
         .catch(async () => {
-          const cachedPage = await caches.match(request);
-          return cachedPage || (await caches.match('/')) || new Response('Sin conexión', { status: 503 });
+          const cache = await caches.open(PAGES_CACHE);
+          return (
+            (await cache.match(url.pathname)) ||
+            (await caches.match(OFFLINE_URL)) ||
+            new Response('Sin conexión', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+          );
         })
     );
     return;
   }
 
-  // 4. Recursos estáticos propios (iconos, imágenes en /public, manifest)
-  event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) return cachedResponse;
+  // 2. Payload RSC de navegaciones del cliente: red primero, sin guardar.
+  if (url.searchParams.has('_rsc')) return;
 
-      return fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
+  // 3. Archivos de Next con hash en el nombre: inmutables, caché primero.
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((response) => {
+            if (isCacheable(response)) {
+              const copy = response.clone();
+              caches.open(ASSETS_CACHE).then((cache) => cache.put(request, copy));
+            }
+            return response;
+          })
+      )
+    );
+    return;
+  }
+
+  // 4. Resto de estáticos (imágenes de /public, iconos, fuentes): caché y actualización en segundo plano.
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      const network = fetch(request)
+        .then((response) => {
+          if (isCacheable(response)) {
+            const copy = response.clone();
+            caches.open(ASSETS_CACHE).then((cache) => cache.put(request, copy));
           }
-          return networkResponse;
+          return response;
         })
-        .catch(() => new Response('', { status: 408, statusText: 'Offline' }));
+        .catch(() => cached || new Response('', { status: 408, statusText: 'Offline' }));
+      return cached || network;
     })
   );
 });

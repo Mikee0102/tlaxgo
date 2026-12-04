@@ -1,4 +1,5 @@
 import { Place, PlaceCategory } from '../types/place';
+import { kvGet, kvSet } from '@/lib/kvStore';
 
 const TLAXCALA_BBOX = '19.1000,-98.5000,19.6000,-97.9000';
 
@@ -102,68 +103,112 @@ function mapOsmTagToCategory(tags: Record<string, string>): PlaceCategory {
   return 'other';
 }
 
-export async function fetchPlacesFromOverpass(): Promise<Place[]> {
-  const query = `
-    [out:json][timeout:25];
-    (
-      node["tourism"~"museum|viewpoint|hotel|guest_house"](${TLAXCALA_BBOX});
-      node["amenity"~"place_of_worship|restaurant|cafe"](${TLAXCALA_BBOX});
-      node["leisure"="park"](${TLAXCALA_BBOX});
-      
-      way["tourism"~"museum|viewpoint|hotel|guest_house"](${TLAXCALA_BBOX});
-      way["amenity"~"place_of_worship|restaurant|cafe"](${TLAXCALA_BBOX});
-      way["leisure"="park"](${TLAXCALA_BBOX});
-    );
-    out center;
-  `;
+const PLACES_CACHE_KEY = 'overpass-places-v1';
+const NETWORK_TIMEOUT_MS = 20_000;
 
-  const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
+export type PlacesSource = 'network' | 'cache' | 'fallback';
 
-  try {
-    const response = await fetch(url);
-    
-    if (!response.ok) {
-      console.warn(`Overpass API respondió con estado: ${response.status}. Usando fallback local.`);
-      return getFallbackPlaces();
+export interface PlacesResult {
+  places: Place[];
+  source: PlacesSource;
+  /** Fecha (ISO) en que se guardó la copia local, si viene de caché. */
+  savedAt?: string;
+}
+
+interface CachedPlaces {
+  places: Place[];
+  savedAt: string;
+}
+
+function mapOverpassElements(elements: any[]): Place[] {
+  return elements
+    .map((element: any) => {
+      const tags = element.tags || {};
+      const lat = Number(element.lat ?? element.center?.lat);
+      const lon = Number(element.lon ?? element.center?.lon);
+      const category = mapOsmTagToCategory(tags);
+      const municipality = !isNaN(lat) && !isNaN(lon) ? resolveMunicipality(tags, lat, lon) : 'Tlaxcala';
+
+      const streetAddress = tags['addr:street']
+        ? `${tags['addr:street']} ${tags['addr:housenumber'] || ''}`.trim()
+        : '';
+
+      return {
+        id: String(element.id),
+        name: tags.name || tags.official_name || 'Lugar sin nombre',
+        lat,
+        lon,
+        category,
+        municipality,
+        address: streetAddress ? `${streetAddress}, ${municipality}` : `${municipality}, Tlaxcala`,
+        phone: tags.phone || tags['contact:phone'] || undefined,
+        website: tags.website || tags['contact:website'] || undefined,
+        description: tags.description || `Punto turístico ubicado en ${municipality}, Tlaxcala.`,
+        image: tags.image || tags['wikimedia_commons'] || undefined,
+        wikipedia: tags.wikipedia || undefined,
+      } as Place;
+    })
+    .filter((place: Place) => place.name !== 'Lugar sin nombre' && !isNaN(place.lat) && !isNaN(place.lon));
+}
+
+async function readCachedPlaces(): Promise<CachedPlaces | undefined> {
+  const cached = await kvGet<CachedPlaces>(PLACES_CACHE_KEY);
+  return cached && Array.isArray(cached.places) && cached.places.length > 0 ? cached : undefined;
+}
+
+/**
+ * Obtiene los atractivos de Tlaxcala.
+ * 1. Con red: consulta Overpass y guarda la respuesta en IndexedDB.
+ * 2. Sin red o si Overpass falla: usa la última respuesta guardada.
+ * 3. Si nunca se guardó nada: usa un pequeño respaldo local.
+ */
+export async function loadPlaces(): Promise<PlacesResult> {
+  const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+
+  if (!offline) {
+    const query = `
+      [out:json][timeout:25];
+      (
+        node["tourism"~"museum|viewpoint|hotel|guest_house"](${TLAXCALA_BBOX});
+        node["amenity"~"place_of_worship|restaurant|cafe"](${TLAXCALA_BBOX});
+        node["leisure"="park"](${TLAXCALA_BBOX});
+
+        way["tourism"~"museum|viewpoint|hotel|guest_house"](${TLAXCALA_BBOX});
+        way["amenity"~"place_of_worship|restaurant|cafe"](${TLAXCALA_BBOX});
+        way["leisure"="park"](${TLAXCALA_BBOX});
+      );
+      out center;
+    `;
+    const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
+
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS) });
+      if (!response.ok) throw new Error(`Overpass respondió ${response.status}`);
+
+      const data = await response.json();
+      const places = Array.isArray(data.elements) ? mapOverpassElements(data.elements) : [];
+
+      if (places.length > 0) {
+        const savedAt = new Date().toISOString();
+        void kvSet<CachedPlaces>(PLACES_CACHE_KEY, { places, savedAt });
+        return { places, source: 'network' };
+      }
+    } catch (error) {
+      console.warn('No se pudo consultar Overpass; se usará la copia guardada.', error);
     }
-
-    const data = await response.json();
-    if (!data.elements) return getFallbackPlaces();
-
-    return data.elements
-      .map((element: any) => {
-        const tags = element.tags || {};
-        const lat = Number(element.lat ?? element.center?.lat);
-        const lon = Number(element.lon ?? element.center?.lon);
-        const category = mapOsmTagToCategory(tags);
-        const municipality = !isNaN(lat) && !isNaN(lon) ? resolveMunicipality(tags, lat, lon) : 'Tlaxcala';
-
-        const streetAddress = tags['addr:street']
-          ? `${tags['addr:street']} ${tags['addr:housenumber'] || ''}`.trim()
-          : '';
-
-        return {
-          id: String(element.id),
-          name: tags.name || tags.official_name || 'Lugar sin nombre',
-          lat,
-          lon,
-          category,
-          municipality,
-          address: streetAddress ? `${streetAddress}, ${municipality}` : `${municipality}, Tlaxcala`,
-          phone: tags.phone || tags['contact:phone'] || undefined,
-          website: tags.website || tags['contact:website'] || undefined,
-          rating: 4.5,
-          description: tags.description || `Punto turístico ubicado en ${municipality}, Tlaxcala.`,
-          image: tags.image || tags['wikimedia_commons'] || undefined,
-          wikipedia: tags.wikipedia || undefined,
-        };
-      })
-      .filter((place: Place) => place.name !== 'Lugar sin nombre' && !isNaN(place.lat) && !isNaN(place.lon));
-
-  } catch (error) {
-    console.error('Error al conectar con Overpass API. Usando fallback local:', error);
-    return getFallbackPlaces();
   }
+
+  const cached = await readCachedPlaces();
+  if (cached) {
+    return { places: cached.places, source: 'cache', savedAt: cached.savedAt };
+  }
+
+  return { places: getFallbackPlaces(), source: 'fallback' };
+}
+
+/** Compatibilidad con el código anterior: devuelve solo la lista. */
+export async function fetchPlacesFromOverpass(): Promise<Place[]> {
+  return (await loadPlaces()).places;
 }
 
 function getFallbackPlaces(): Place[] {

@@ -1,21 +1,25 @@
 import { MetadataRoute } from 'next';
+import { BRAND } from '@/lib/brand';
 
+// Next publica este archivo en /manifest.webmanifest y agrega el <link> solo.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    id: '/', // 🆔 Soluciona la advertencia de identidad del manifest
-    name: 'Tlax.go - Guía Turística de Tlaxcala',
-    short_name: 'Tlax.go',
-    description: 'Explora itinerarios y rutas turísticas oficiales de Tlaxcala',
+    id: '/',
+    name: BRAND.fullName,
+    short_name: BRAND.name,
+    description: BRAND.description,
+    lang: 'es-MX',
     start_url: '/',
+    scope: '/',
     display: 'standalone',
-    background_color: '#020617',
-    theme_color: '#020617',
-    
-    // 🎨 Iconos (Deben ser archivos cuadrados reales, ej. 192x192 y 512x512)
+    orientation: 'portrait',
+    background_color: BRAND.backgroundColor,
+    theme_color: BRAND.themeColor,
+    categories: ['travel', 'navigation'],
     icons: [
       {
-        src: '/icons/icon1.png', // Si este archivo mide 2752x1536, cámbialo por un icono cuadrado real más adelante, 
-        sizes: '192x192',       // pero por ahora lo dejamos alineado para evitar que rompa el build.
+        src: '/icons/icon1.png',
+        sizes: '192x192',
         type: 'image/png',
         purpose: 'any',
       },
@@ -24,24 +28,6 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: '512x512',
         type: 'image/png',
         purpose: 'any',
-      },
-    ],
-
-    // 📸 Aquí es donde SÍ puedes usar tu imagen de 2752x1536 (ancho/wide)
-    screenshots: [
-      {
-        src: '/icons/icon.jpg',
-        sizes: '2752x1536',
-        type: 'image/jpeg',
-        form_factor: 'wide', // 🖥️ Soluciona el error de escritorio
-        label: 'Vista general de Tlax.go en escritorio',
-      },
-      {
-        src: '/icons/icon.jpg',
-        sizes: '2752x1536',
-        type: 'image/jpeg',
-        // form_factor omitido o móvil 📱 Soluciona el error de móvil
-        label: 'Vista de Tlax.go',
       },
     ],
   };

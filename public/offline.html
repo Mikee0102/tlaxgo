@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#020617" />
+    <title>Sin conexión · Tlax.go</title>
+    <link rel="icon" href="/icons/icon1.png" />
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 32px 24px;
+        background: #020617;
+        color: #e2e8f0;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main { width: 100%; max-width: 420px; }
+      .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 56px; }
+      .brand img { width: 28px; height: 28px; border-radius: 8px; }
+      .brand span { font-weight: 600; letter-spacing: -0.01em; color: #f8fafc; }
+      .eyebrow {
+        display: inline-flex; align-items: center; gap: 8px;
+        font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8;
+      }
+      .dot { width: 6px; height: 6px; border-radius: 999px; background: #f59e0b; }
+      h1 {
+        margin-top: 16px;
+        font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; color: #f8fafc;
+      }
+      p { margin-top: 12px; font-size: 15px; line-height: 1.6; color: #94a3b8; }
+      .actions { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+      button, a.link {
+        appearance: none; cursor: pointer; text-decoration: none;
+        font: inherit; font-size: 14px; font-weight: 500;
+        height: 40px; padding: 0 18px; border-radius: 999px;
+        display: inline-flex; align-items: center;
+        transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+      }
+      button { border: 0; background: #38bdf8; color: #020617; }
+      button:hover { background: #7dd3fc; }
+      a.link { border: 1px solid #1e293b; color: #cbd5e1; }
+      a.link:hover { border-color: #334155; color: #f8fafc; }
+      ul { margin-top: 48px; padding-top: 24px; border-top: 1px solid #0f172a; list-style: none; display: grid; gap: 10px; }
+      li a { color: #94a3b8; font-size: 14px; text-decoration: none; }
+      li a:hover { color: #38bdf8; }
+      small { display: block; margin-bottom: 4px; font-size: 12px; color: #475569; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img src="/icons/icon1.png" alt="" />
+        <span>Tlax.go</span>
+      </div>
+
+      <span class="eyebrow"><span class="dot"></span>Sin conexión</span>
+      <h1>Esta página aún no está guardada en tu dispositivo.</h1>
+      <p>
+        Puedes seguir usando las secciones que ya abriste antes. Tus favoritos e
+        itinerarios se subirán solos en cuanto vuelva la señal.
+      </p>
+
+      <div class="actions">
+        <button type="button" onclick="location.reload()">Reintentar</button>
+        <a class="link" href="/">Ir al inicio</a>
+      </div>
+
+      <ul>
+        <li><small>Disponibles sin conexión</small></li>
+        <li><a href="/explore">Mapa de atractivos</a></li>
+        <li><a href="/itinerary">Itinerarios</a></li>
+        <li><a href="/favorites">Mis favoritos</a></li>
+      </ul>
+    </main>
+    <script>
+      window.addEventListener('online', function () { location.reload(); });
+    </script>
+  </body>
+</html>

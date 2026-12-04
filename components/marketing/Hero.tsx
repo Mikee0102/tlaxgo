@@ -1,62 +1,72 @@
 'use client';
 
-import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
+import { motion, useReducedMotion } from 'framer-motion';
+import { ArrowRight } from 'lucide-react';
+
 import { useAuth } from '@/hooks/useAuth';
+import { buttonClasses } from '@/components/ui/Button';
+
+const ease = [0.22, 1, 0.36, 1] as const;
 
 export default function Hero() {
   const { user, isAdmin, loading } = useAuth();
+  const reduce = useReducedMotion();
   const isAuthenticated = !loading && !!user;
 
+  const fadeUp = (delay: number) => ({
+    initial: reduce ? false : { opacity: 0, y: 16 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.8, delay, ease },
+  });
+
   return (
-    <section id="hero" className="relative min-h-[85vh] flex items-center justify-center bg-slate-950 text-slate-100 overflow-hidden pt-16 pb-16">
-      <div className="absolute inset-0 z-0 overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img 
-          src="/hero.jpg" 
-          alt="Paisaje panorámico de Tlaxcala" 
-          className="w-full h-full object-cover opacity-35 scale-105"
+    <section id="hero" className="relative isolate overflow-hidden">
+      <div className="absolute inset-0 -z-10">
+        <Image
+          src="/hero.jpg"
+          alt="Paisaje de Tlaxcala"
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover opacity-40"
         />
-        <div className="absolute inset-0 bg-linear-to-b from-slate-950/60 via-slate-950/80 to-slate-950"></div>
+        <div className="absolute inset-0 bg-slate-950/55" />
+        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-slate-950" />
       </div>
 
-      <div className="relative z-10 max-w-5xl mx-auto px-6 lg:px-8 text-center">
-        <span className="inline-block py-1.5 px-5 rounded-full bg-slate-900/90 text-sky-400 text-xs font-bold uppercase tracking-widest mb-6 border border-slate-800 shadow-lg backdrop-blur-md">
-          ✨ Descubre la riqueza de Tlaxcala
-        </span>
+      <div className="mx-auto flex min-h-[calc(92dvh-4rem)] max-w-6xl flex-col justify-end px-5 pb-20 pt-32 sm:px-8 sm:pb-28">
+        <motion.p {...fadeUp(0)} className="mb-6 text-xs font-medium uppercase tracking-[0.18em] text-slate-300/80">
+          Guía turística de Tlaxcala
+        </motion.p>
 
-        <h1 className="text-5xl md:text-7xl font-black tracking-tight text-white mb-6 leading-tight">
-          Tu guía inteligente para explorar <span className="text-sky-400">Tlaxcala</span>
-        </h1>
+        <motion.h1
+          {...fadeUp(0.08)}
+          className="max-w-3xl font-display text-5xl leading-[1.02] tracking-[-0.01em] text-slate-50 sm:text-7xl md:text-[5.5rem]"
+        >
+          Recorre Tlaxcala, <em className="text-sky-300">sin prisa</em> y sin perderte nada.
+        </motion.h1>
 
-        <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto mb-10 leading-relaxed font-normal">
-          Planifica rutas interactivas, descubre los 60 municipios, tradiciones centenarias y vive una experiencia turística única con Tlaxgo.
-        </p>
+        <motion.p {...fadeUp(0.16)} className="mt-6 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
+          Sesenta municipios, sus ferias y sus rutas en un mapa que también funciona cuando se va la señal.
+        </motion.p>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <Link
-            href="/explore"
-            className="w-full sm:w-auto px-8 py-4 rounded-full bg-sky-500 text-slate-950 font-bold text-sm tracking-wider uppercase shadow-lg shadow-sky-500/20 hover:bg-sky-400 transition-all duration-300 text-center"
-          >
-            Explorar Destinos
+        <motion.div {...fadeUp(0.24)} className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Link href="/explore" className={buttonClasses('primary', 'lg', 'group')}>
+            Explorar el mapa
+            <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
           </Link>
-
           {isAuthenticated ? (
-            <Link
-              href="/dashboard"
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-slate-900/80 backdrop-blur-md text-sky-400 font-bold text-sm tracking-wider uppercase border border-sky-500/30 hover:bg-slate-800 hover:border-sky-500 transition-all duration-300 text-center"
-            >
-              {isAdmin ? 'Ir al Panel Admin' : 'Continuar a mi Ruta'}
+            <Link href="/dashboard" className={buttonClasses('secondary', 'lg')}>
+              {isAdmin ? 'Ir al panel de administración' : 'Continuar mi viaje'}
             </Link>
           ) : (
-            <Link
-              href="/login"
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-slate-900/80 backdrop-blur-md text-slate-200 font-bold text-sm tracking-wider uppercase border border-slate-800 hover:bg-slate-800 hover:text-white transition-all duration-300 text-center"
-            >
-              Crear mi Cuenta
+            <Link href="/register" className={buttonClasses('secondary', 'lg')}>
+              Crear una cuenta
             </Link>
           )}
-        </div>
+        </motion.div>
       </div>
     </section>
   );

@@ -2,258 +2,279 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ArrowRight, ArrowUpRight, Compass, Heart, Map, Plus, Route, Settings2 } from 'lucide-react';
+
 import { useAuth } from '@/providers/auth-provider';
 import { profileService } from '@/services/profile.service';
-import StatsCard from '@/components/dashborad/statscard';
-import ChartWidget from '@/components/dashborad/chartwidget';
-import RecentActivity from '@/components/dashborad/recentactivity';
-import { 
-  ShieldCheck, 
-  Sparkles, 
-  MapPin, 
-  Calendar, 
-  PlusCircle, 
-  Compass, 
-  Heart,
-  Users,
-  Map,
-  Ticket,
-  Eye
-} from 'lucide-react';
+import { Itinerary } from '@/types/itinerary';
+import StatsRow from '@/components/dashborad/statscard';
+import Container from '@/components/shared/Container';
+import PageHeader from '@/components/shared/PageHeader';
+import Reveal from '@/components/shared/Reveal';
+import Badge from '@/components/ui/Badge';
+import PageLoader from '@/components/ui/Loader';
+import { buttonClasses } from '@/components/ui/Button';
+
+interface AdminStats {
+  totalUsers: number;
+  totalPlaces: number;
+  totalItineraries: number;
+  totalEvents: number;
+}
+
+interface FavoritePlace {
+  id: string;
+  name?: string;
+  category?: string;
+  address?: string;
+  lat?: number;
+  lon?: number;
+}
+
+interface UserDashboardData {
+  favoritePlaces: FavoritePlace[];
+  favoriteItineraries: Itinerary[];
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  museum: 'Museo',
+  church: 'Templo',
+  park: 'Parque',
+  viewpoint: 'Mirador',
+  restaurant: 'Comida',
+  hotel: 'Hospedaje',
+  other: 'Atractivo',
+};
+
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Buenos días';
+  if (hour < 19) return 'Buenas tardes';
+  return 'Buenas noches';
+}
 
 export default function DashboardPage() {
-  const { user, profile, isAdmin, loading: authLoading } = useAuth();
-  const [adminStats, setAdminStats] = useState<any>(null);
-  const [userData, setUserData] = useState<any>(null);
+  const { user, profile, isAdmin, loading: authLoading, profileLoading } = useAuth();
+  const [adminStats, setAdminStats] = useState<AdminStats | null>(null);
+  const [userData, setUserData] = useState<UserDashboardData | null>(null);
   const [loadingData, setLoadingData] = useState(true);
 
   useEffect(() => {
-    const fetchData = async () => {
-      const userId = user?.uid;
-      if (!userId) return;
+    if (authLoading || profileLoading) return;
+    if (!user) {
+      setLoadingData(false);
+      return;
+    }
 
+    let cancelled = false;
+    (async () => {
       try {
         setLoadingData(true);
         if (isAdmin) {
           const stats = await profileService.getAdminStats();
-          setAdminStats(stats);
+          if (!cancelled) setAdminStats(stats);
         } else {
-          const data = await profileService.getUserDashboardData(userId);
-          setUserData(data);
+          const data = await profileService.getUserDashboardData(user.uid);
+          if (!cancelled) setUserData(data as UserDashboardData);
         }
       } catch (err) {
-        console.error('Error fetching dashboard data:', err);
+        console.error('Error al cargar el panel:', err);
       } finally {
-        setLoadingData(false);
+        if (!cancelled) setLoadingData(false);
       }
+    })();
+
+    return () => {
+      cancelled = true;
     };
+  }, [user, isAdmin, authLoading, profileLoading]);
 
-    if (!authLoading && user) {
-      fetchData();
-    } else if (!authLoading && !user) {
-      setLoadingData(false);
-    }
-  }, [user, isAdmin, authLoading]);
-
-  if (authLoading || loadingData) {
-    return (
-      <div className="min-h-[75vh] flex flex-col items-center justify-center text-slate-400">
-        <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mb-3" />
-        <p className="text-sm font-medium">Cargando panel de Tlaxgo...</p>
-      </div>
-    );
+  if (authLoading || profileLoading || loadingData) {
+    return <PageLoader label="Cargando tu panel…" />;
   }
 
-  // =========================================================================
-  // 1. DASHBOARD ADMINISTRADOR
-  // =========================================================================
+  const firstName = (profile?.name || user?.displayName || user?.email?.split('@')[0] || '').split(' ')[0];
+
+  // ---------------------------------------------------------------------------
+  // Administrador
+  // ---------------------------------------------------------------------------
   if (isAdmin) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 pb-12">
-        <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-          
-          <header className="flex flex-col gap-4 rounded-4xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl backdrop-blur-xl md:flex-row md:items-center md:justify-between">
-            <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30 mb-2">
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                Panel de Administración
-              </span>
-              <h1 className="text-3xl font-black text-white">Gestión Central Tlaxgo</h1>
-              <p className="text-slate-400 text-sm mt-1">
-                Monitoreo general de destinos turísticos, eventos e itinerarios oficiales.
-              </p>
-            </div>
+      <Container className="space-y-14 py-12 sm:py-16">
+        <PageHeader
+          eyebrow={<Badge tone="amber">Administración</Badge>}
+          title={`${greeting()}, ${firstName}`}
+          description="Estado general del contenido de Tlax.go."
+          actions={
+            <Link href="/itinerary?new=1" className={buttonClasses('primary')}>
+              <Plus className="h-4 w-4" /> Nuevo itinerario
+            </Link>
+          }
+        />
 
-            <div className="flex flex-wrap items-center gap-3">
-              <Link
-                href="/itinerary"
-                className="inline-flex items-center gap-2 rounded-full bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
-              >
-                <PlusCircle className="w-4 h-4" />
-                Crear Itinerario Oficial
-              </Link>
-            </div>
-          </header>
+        <Reveal>
+          <StatsRow
+            stats={[
+              { label: 'Usuarios registrados', value: adminStats?.totalUsers ?? 0 },
+              { label: 'Itinerarios publicados', value: adminStats?.totalItineraries ?? 0 },
+              { label: 'Lugares en catálogo', value: adminStats?.totalPlaces ?? 0 },
+              { label: 'Eventos', value: adminStats?.totalEvents ?? 0 },
+            ]}
+          />
+        </Reveal>
 
-          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <StatsCard title="Usuarios Registrados" value={adminStats?.totalUsers || 0} icon="👥" color="blue" />
-            <StatsCard title="Destinos y Atractivos" value={adminStats?.totalPlaces || 0} icon="📍" color="green" />
-            <StatsCard title="Itinerarios Publicados" value={adminStats?.totalItineraries || 0} icon="🗺️" color="purple" />
-            <StatsCard title="Eventos Activos" value={adminStats?.totalEvents || 0} icon="🎉" color="red" />
-          </section>
-
-          <section className="grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
-            <ChartWidget />
-            <RecentActivity />
-          </section>
-        </div>
-      </div>
+        <Reveal>
+          <h2 className="text-sm font-medium text-slate-400">Accesos rápidos</h2>
+          <ul className="mt-4 divide-y divide-white/[0.06] border-y border-white/[0.06]">
+            <QuickLink href="/itinerary" icon={<Route className="h-4 w-4" />} title="Itinerarios oficiales" text="Crear, editar y publicar rutas." />
+            <QuickLink href="/admin/itinerary" icon={<Settings2 className="h-4 w-4" />} title="Gestión de itinerarios" text="Vista de tabla para revisar y borrar." />
+            <QuickLink href="/explore" icon={<Map className="h-4 w-4" />} title="Mapa" text="Revisa los atractivos que ven los turistas." />
+          </ul>
+        </Reveal>
+      </Container>
     );
   }
 
-  // =========================================================================
-  // 2. DASHBOARD USUARIO TURISTA
-  // =========================================================================
+  // ---------------------------------------------------------------------------
+  // Turista
+  // ---------------------------------------------------------------------------
+  const favoriteItineraries = userData?.favoriteItineraries ?? [];
+  const favoritePlaces = userData?.favoritePlaces ?? [];
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-12">
-      <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-        
-        <header className="flex flex-col gap-4 rounded-4xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl shadow-sky-950/20 backdrop-blur-xl md:flex-row md:items-center md:justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/10 text-sky-300 border border-sky-500/30">
-                <Sparkles className="w-3.5 h-3.5 text-sky-400" />
-                Turista
-              </span>
-            </div>
-            <h1 className="text-3xl font-black text-white">
-              ¡Hola, {profile?.name || user?.email?.split('@')[0]}!
-            </h1>
-            <p className="text-slate-400 text-sm mt-1">
-              {profile?.location ? `Explorando desde ${profile.location}` : 'Planifica tu próxima aventura por Tlaxcala.'}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/explore"
-              className="inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-sm font-semibold text-sky-200 transition hover:bg-sky-500/20"
-            >
-              <Compass className="w-4 h-4" />
-              Explorar destinos
+    <Container className="space-y-14 py-12 sm:py-16">
+      <PageHeader
+        eyebrow={profile?.location ? `Desde ${profile.location}` : 'Tu viaje'}
+        title={`${greeting()}, ${firstName}`}
+        description="Aquí tienes lo que guardaste para tu próxima visita."
+        actions={
+          <>
+            <Link href="/itinerary" className={buttonClasses('secondary')}>
+              Ver itinerarios
             </Link>
-            <Link
-              href="/itinerary"
-              className="inline-flex items-center gap-2 rounded-full bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
-            >
-              Ver Itinerarios
+            <Link href="/explore" className={buttonClasses('primary')}>
+              <Compass className="h-4 w-4" /> Explorar
             </Link>
-          </div>
-        </header>
+          </>
+        }
+      />
 
-        {/* Métricas de Turista */}
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <StatsCard title="Itinerarios Guardados" value={userData?.favoriteItineraries?.length || 0} icon="🗺️" color="blue" />
-          <StatsCard title="Lugares Favoritos" value={userData?.favoritePlaces?.length || 0} icon="⭐" color="purple" />
-          <StatsCard title="Reseñas Escritas" value={userData?.userReviews?.length || 0} icon="✍️" color="green" />
-          <StatsCard title="Municipios por Visitar" value={60} icon="📍" color="red" />
-        </section>
+      <Reveal>
+        <StatsRow
+          stats={[
+            { label: 'Itinerarios guardados', value: favoriteItineraries.length },
+            { label: 'Lugares guardados', value: favoritePlaces.length },
+            { label: 'Municipios por descubrir', value: 60, hint: 'Todo el estado de Tlaxcala' },
+          ]}
+        />
+      </Reveal>
 
-        {/* Sección de Guardados y Rutas */}
-        <section className="grid gap-6 xl:grid-cols-2">
-          {/* Itinerarios Favoritos */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-                Mis Itinerarios Favoritos
-              </h2>
-              <Link href="/itinerary" className="text-xs font-medium text-sky-400 hover:text-sky-300">
-                Ver todos
-              </Link>
-            </div>
+      <div className="grid gap-14 lg:grid-cols-2 lg:gap-12">
+        <Reveal>
+          <SectionTitle title="Itinerarios guardados" href="/itinerary" />
+          {favoriteItineraries.length === 0 ? (
+            <EmptyLine
+              icon={<Route className="h-4 w-4" />}
+              text="Aún no guardas itinerarios."
+              cta={{ href: '/itinerary', label: 'Ver rutas oficiales' }}
+            />
+          ) : (
+            <ul className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
+              {favoriteItineraries.slice(0, 4).map((it) => (
+                <li key={it.id}>
+                  <Link href="/itinerary" className="group flex items-center justify-between gap-4 py-4">
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] text-slate-100">{it.title}</p>
+                      <p className="mt-0.5 text-[13px] text-slate-500">{itinerarySummary(it)}</p>
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-slate-600 transition-colors group-hover:text-sky-300" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Reveal>
 
-            {userData?.favoriteItineraries?.length === 0 ? (
-              <p className="text-xs text-slate-500 py-6 text-center">
-                Aún no has guardado itinerarios. ¡Explora las rutas disponibles!
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {userData?.favoriteItineraries?.slice(0, 3).map((it: any) => (
-                  <div
-                    key={it.id}
-                    className="flex items-center justify-between p-3.5 rounded-xl border border-slate-800 bg-slate-950/60"
+        <Reveal delay={0.05}>
+          <SectionTitle title="Lugares guardados" href="/favorites" />
+          {favoritePlaces.length === 0 ? (
+            <EmptyLine
+              icon={<Heart className="h-4 w-4" />}
+              text="Marca lugares en el mapa para tenerlos a mano."
+              cta={{ href: '/explore', label: 'Abrir el mapa' }}
+            />
+          ) : (
+            <ul className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
+              {favoritePlaces.slice(0, 4).map((place) => (
+                <li key={place.id}>
+                  <Link
+                    href={place.lat && place.lon ? `/explore?lat=${place.lat}&lon=${place.lon}` : '/favorites'}
+                    className="group flex items-center justify-between gap-4 py-4"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-white">{it.title}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {it.start_date} al {it.end_date}
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] text-slate-100">{place.name}</p>
+                      <p className="mt-0.5 truncate text-[13px] text-slate-500">
+                        {CATEGORY_LABELS[place.category ?? 'other'] ?? 'Atractivo'}
+                        {place.address ? ` · ${place.address}` : ''}
                       </p>
                     </div>
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/30">
-                      Guardado
+                    <span className="shrink-0 text-[13px] text-slate-600 transition-colors group-hover:text-sky-300">
+                      Ver en mapa
                     </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Lugares Favoritos */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-                <Heart className="w-4 h-4 text-rose-400" />
-                Lugares Turísticos Guardados
-              </h2>
-              <Link href="/favorites" className="text-xs font-medium text-sky-400 hover:text-sky-300">
-                Ver todos
-              </Link>
-            </div>
-
-            {userData?.favoritePlaces?.length === 0 ? (
-              <p className="text-xs text-slate-500 py-6 text-center">
-                No tienes lugares turísticos guardados en favoritos.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {userData?.favoritePlaces?.slice(0, 3).map((place: any) => (
-                  <div
-                    key={place.id}
-                    className="flex items-center justify-between p-3.5 rounded-xl border border-slate-800 bg-slate-950/60"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <MapPin className="w-4 h-4 text-sky-400 shrink-0" />
-                      <div>
-                        <p className="text-sm font-semibold text-white">{place.name}</p>
-                        <p className="text-[11px] text-slate-400 capitalize">{place.category || 'Atractivo'}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">
-                        {place.address || 'Tlaxcala'}
-                      </span>
-
-                      {/* 👁️ Botón con icono de ojo para ver en el mapa */}
-                      {place.lat && place.lon ? (
-                        <Link
-                          href={`/explore?lat=${place.lat}&lon=${place.lon}`}
-                          className="p-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/25 text-sky-400 border border-sky-500/30 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium"
-                          title="Ver en el mapa"
-                        >
-                          <Eye className="w-4 h-4" />
-                          <span className="hidden sm:inline">Ver</span>
-                        </Link>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Reveal>
       </div>
+    </Container>
+  );
+}
+
+function itinerarySummary(it: Itinerary) {
+  const days = it.days?.length || it.itinerary_days?.length || 0;
+  const parts = [days > 0 ? `${days} día${days === 1 ? '' : 's'}` : null, it.start_date ? `desde ${it.start_date}` : null];
+  return parts.filter(Boolean).join(' · ') || 'Ruta oficial';
+}
+
+function SectionTitle({ title, href }: { title: string; href: string }) {
+  return (
+    <div className="mb-4 flex items-baseline justify-between">
+      <h2 className="text-sm font-medium text-slate-400">{title}</h2>
+      <Link href={href} className="text-[13px] text-slate-500 transition-colors hover:text-slate-200">
+        Ver todo
+      </Link>
     </div>
+  );
+}
+
+function EmptyLine({ icon, text, cta }: { icon: React.ReactNode; text: string; cta: { href: string; label: string } }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-y border-white/[0.06] py-5">
+      <p className="flex items-center gap-3 text-sm text-slate-500">
+        <span className="text-slate-600">{icon}</span>
+        {text}
+      </p>
+      <Link href={cta.href} className="group inline-flex shrink-0 items-center gap-1.5 text-[13px] text-sky-300">
+        {cta.label}
+        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+      </Link>
+    </div>
+  );
+}
+
+function QuickLink({ href, icon, title, text }: { href: string; icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <li>
+      <Link href={href} className="group flex items-center gap-4 py-4">
+        <span className="text-slate-500 transition-colors group-hover:text-sky-300">{icon}</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] text-slate-100">{title}</p>
+          <p className="text-[13px] text-slate-500">{text}</p>
+        </div>
+        <ArrowUpRight className="h-4 w-4 text-slate-600 transition-colors group-hover:text-sky-300" />
+      </Link>
+    </li>
   );
 }

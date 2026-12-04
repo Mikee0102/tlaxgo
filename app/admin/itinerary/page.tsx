@@ -1,155 +1,147 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '@/hooks/useAuth';
-import { useRouter } from 'next/navigation';
-import { Plus, Edit, Trash2, Loader2, ArrowLeft } from 'lucide-react';
-//importar firebase
-import { db } from '@/lib/firebase/config';
-import { 
-  collection, 
-  getDocs, 
-  addDoc, 
-  deleteDoc, 
-  doc,
-  serverTimestamp 
-} from 'firebase/firestore';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+
+import { useAuth } from '@/hooks/useAuth';
+import { itineraryService } from '@/services/itinerary.service';
+import { Itinerary } from '@/types/itinerary';
+import Container from '@/components/shared/Container';
+import PageHeader from '@/components/shared/PageHeader';
+import EmptyState from '@/components/shared/EmptyState';
+import Badge from '@/components/ui/Badge';
+import PageLoader from '@/components/ui/Loader';
+import { buttonClasses } from '@/components/ui/Button';
+
+function toDate(value: unknown): Date | null {
+  if (!value) return null;
+  if (typeof value === 'string') return new Date(value);
+  if (typeof (value as { toDate?: () => Date }).toDate === 'function') return (value as { toDate: () => Date }).toDate();
+  return null;
+}
 
 export default function AdminItineraryPage() {
-  const { user, isAdmin, loading: authLoading, profileLoading } = useAuth();
-  const router = useRouter();
-  const [itineraries, setItineraries] = useState<any[]>([]);
+  const { user } = useAuth();
+  const [itineraries, setItineraries] = useState<Itinerary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const loadItineraries = useCallback(async () => {
+  const load = useCallback(async () => {
+    if (!user?.uid) return;
     setLoading(true);
     try {
-      const querySnapshot = await getDocs(collection(db, 'itineraries'));
-      const items = querySnapshot.docs.map(docSnap => {
-        const data = docSnap.data();
-        const createdAt = data.createdAt || data.created_at;
-        return {
-          id: docSnap.id,
-          ...data,
-          created_at: createdAt?.toDate
-            ? createdAt.toDate().toISOString()
-            : createdAt || new Date().toISOString()
-        };
-      }).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-      setItineraries(items);
-    } catch (error) {
-      console.error('Error al cargar itinerarios:', error);
+      setItineraries(await itineraryService.getItinerariesForUser(user.uid));
+    } catch (err) {
+      console.error('Error al cargar itinerarios:', err);
+      setError('No se pudieron cargar los itinerarios.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.uid]);
 
   useEffect(() => {
-    if (!authLoading && !profileLoading && !isAdmin) {
-      router.replace('/');
-    }
-    if (!profileLoading && isAdmin) {
-      loadItineraries();
-    }
-  }, [isAdmin, authLoading, profileLoading, router, loadItineraries]);
+    void load();
+  }, [load]);
 
-  const createItinerary = async () => {
-    const title = prompt('Título del itinerario:');
-    if (!title) return;
-
+  const handleDelete = async (id: string) => {
+    setConfirmId(null);
+    const previous = itineraries;
+    setItineraries((prev) => prev.filter((it) => it.id !== id));
     try {
-      await addDoc(collection(db, 'itineraries'), {
-        userId: user?.uid,
-        title,
-        status: 'planned',
-        createdAt: serverTimestamp()
-      });
-      loadItineraries();
-    } catch (error: any) {
-      alert('Error al crear: ' + error.message);
+      await itineraryService.deleteItinerary(id);
+    } catch (err) {
+      setError(`No se pudo eliminar: ${(err as Error).message}`);
+      setItineraries(previous);
     }
   };
-
-  const deleteItinerary = async (id: string) => {
-    if (!confirm('¿Eliminar este itinerario?')) return;
-    try {
-      await deleteDoc(doc(db, 'itineraries', id));
-      loadItineraries();
-    } catch (error: any) {
-      alert('Error al eliminar: ' + error.message);
-    }
-  };
-
-  if (authLoading || profileLoading || loading) {
-    return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-sky-400 animate-spin" />
-      </div>
-    );
-  }
-
-  if (!isAdmin) return null;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white p-8">
-      <div className="max-w-4xl mx-auto">
-        <div className="flex items-center gap-4 mb-8">
-          <Link
-            href="/"
-            className="text-slate-400 hover:text-sky-400 transition"
-          >
-            <ArrowLeft className="w-5 h-5" />
+    <Container className="py-12 sm:py-16">
+      <PageHeader
+        eyebrow={<Badge tone="amber">Administración</Badge>}
+        title="Itinerarios oficiales"
+        description="Todos los itinerarios publicados. Los turistas los ven en la sección Itinerarios."
+        actions={
+          <Link href="/itinerary?new=1" className={buttonClasses('primary')}>
+            <Plus className="h-4 w-4" /> Nuevo itinerario
           </Link>
-          <h1 className="text-3xl font-bold">Panel de Itinerarios</h1>
-          <span className="text-xs bg-amber-500/20 text-amber-300 px-3 py-1 rounded-full border border-amber-500/30">
-            Admin
-          </span>
-        </div>
+        }
+      />
 
-        <button
-          onClick={createItinerary}
-          className="bg-sky-500 text-slate-950 px-4 py-2 rounded-full flex items-center gap-2 hover:bg-sky-400 transition mb-6"
-        >
-          <Plus className="w-4 h-4" /> Nuevo Itinerario
-        </button>
+      {error && <p className="mt-8 text-sm text-red-300">{error}</p>}
 
-        <div className="space-y-4">
-          {itineraries.length === 0 ? (
-            <div className="text-center py-12 text-slate-400">
-              No hay itinerarios creados
-            </div>
-          ) : (
-            itineraries.map((it) => (
-              <div
-                key={it.id}
-                className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex justify-between items-center hover:border-slate-700 transition"
-              >
-                <div>
-                  <h3 className="text-xl font-semibold">{it.title}</h3>
-                  <p className="text-sm text-slate-400">
-                    Creado: {new Date(it.created_at).toLocaleDateString('es-MX')}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => router.push(`/admin/itinerary/${it.id}`)}
-                    className="p-2 hover:bg-slate-800 rounded-full transition"
-                  >
-                    <Edit className="w-4 h-4 text-sky-400" />
-                  </button>
-                  <button
-                    onClick={() => deleteItinerary(it.id)}
-                    className="p-2 hover:bg-slate-800 rounded-full transition"
-                  >
-                    <Trash2 className="w-4 h-4 text-red-400" />
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+      <div className="mt-12">
+        {loading ? (
+          <PageLoader className="min-h-[30vh]" />
+        ) : itineraries.length === 0 ? (
+          <EmptyState title="No hay itinerarios" description="Crea el primero desde el botón de arriba." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-white/[0.06] text-[13px] text-slate-500">
+                  <th className="pb-3 font-normal">Título</th>
+                  <th className="pb-3 font-normal">Días</th>
+                  <th className="pb-3 font-normal">Creado</th>
+                  <th className="pb-3" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                <AnimatePresence initial={false}>
+                  {itineraries.map((it) => {
+                    const created = toDate(it.createdAt);
+                    return (
+                      <motion.tr key={it.id} layout exit={{ opacity: 0 }} className="group">
+                        <td className="py-4 pr-4 text-slate-100">{it.title}</td>
+                        <td className="py-4 pr-4 tabular-nums text-slate-400">
+                          {it.days?.length || it.itinerary_days?.length || 0}
+                        </td>
+                        <td className="py-4 pr-4 text-slate-400">
+                          {created ? created.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+                        </td>
+                        <td className="py-4 text-right">
+                          {confirmId === it.id ? (
+                            <span className="inline-flex items-center gap-1">
+                              <span className="mr-1 text-[13px] text-slate-400">¿Eliminar?</span>
+                              <button type="button" onClick={() => it.id && handleDelete(it.id)} className={buttonClasses('danger', 'sm', 'text-red-300')}>
+                                Sí
+                              </button>
+                              <button type="button" onClick={() => setConfirmId(null)} className={buttonClasses('ghost', 'sm')}>
+                                No
+                              </button>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 opacity-70 transition-opacity group-hover:opacity-100">
+                              <Link
+                                href={`/itinerary?edit=${it.id}`}
+                                aria-label={`Editar ${it.title}`}
+                                className={buttonClasses('ghost', 'icon', 'h-8 w-8')}
+                              >
+                                <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmId(it.id ?? null)}
+                                aria-label={`Eliminar ${it.title}`}
+                                className={buttonClasses('danger', 'icon', 'h-8 w-8')}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              </button>
+                            </span>
+                          )}
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </AnimatePresence>
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
-    </div>
+    </Container>
   );
 }

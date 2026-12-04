@@ -2,9 +2,19 @@
 
 import { useEffect } from 'react';
 
+/**
+ * Registra /sw.js solo en producción. En desarrollo el SW cachearía los
+ * chunks de Next (que cambian en cada guardado) y provocaría recargas raras,
+ * así que además se desregistra cualquier SW que haya quedado de antes.
+ */
 export default function ServiceWorkerRegister() {
   useEffect(() => {
-    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    if (!('serviceWorker' in navigator)) return;
+
+    if (process.env.NODE_ENV !== 'production') {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        registrations.forEach((registration) => registration.unregister());
+      });
       return;
     }
 
@@ -19,9 +29,7 @@ export default function ServiceWorkerRegister() {
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        checkForUpdates();
-      }
+      if (document.visibilityState === 'visible') checkForUpdates();
     };
 
     const registerSW = () => {
@@ -29,7 +37,6 @@ export default function ServiceWorkerRegister() {
         .register('/sw.js', { scope: '/' })
         .then((serviceWorkerRegistration) => {
           registration = serviceWorkerRegistration;
-          console.log('Service Worker registrado con éxito:', serviceWorkerRegistration.scope);
         })
         .catch((error) => {
           console.error('Falló el registro del Service Worker:', error);

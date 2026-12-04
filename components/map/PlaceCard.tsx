@@ -1,12 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Place } from '../../types/place';
-import { getPlaceImages } from '../../utils/imageHelper';
-import { Heart, Navigation, MapPin, Share2, Check } from 'lucide-react';
-import { useAuth } from '@/hooks/useAuth'; // Verifica que coincida con tu import (ej. @/providers/auth-provider)
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Check, Globe, Heart, MapPin, Navigation, Phone, Share2, X } from 'lucide-react';
+
+import { Place } from '@/types/place';
+import { getPlaceImages } from '@/utils/imageHelper';
+import { useAuth } from '@/hooks/useAuth';
 import { favoritesService } from '@/services/favorites.service';
 import { offlineQueueService } from '@/services/offlineQueue.service';
+import { buttonClasses } from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
+import { CATEGORY_META } from './categories';
 
 interface PlaceCardProps {
   place: Place | null;
@@ -14,239 +19,238 @@ interface PlaceCardProps {
 }
 
 const LOCAL_FAVS_KEY = 'tlaxgo_favorites';
+const FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1512813195386-6cf811ad3542?auto=format&fit=crop&w=600&q=80';
+
+function readLocalFavorites(): Place[] {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_FAVS_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function updateLocalFavoritesCache(target: Place, shouldBeFav: boolean) {
+  const saved = readLocalFavorites();
+  const id = String(target.id);
+  const updated = shouldBeFav
+    ? saved.some((fav) => String(fav.id) === id)
+      ? saved
+      : [...saved, target]
+    : saved.filter((fav) => String(fav.id) !== id);
+  localStorage.setItem(LOCAL_FAVS_KEY, JSON.stringify(updated));
+}
 
 export default function PlaceCard({ place, onClose }: PlaceCardProps) {
+  return (
+    <AnimatePresence>
+      {place && <PlaceSheet key={place.id} place={place} onClose={onClose} />}
+    </AnimatePresence>
+  );
+}
+
+function PlaceSheet({ place, onClose }: { place: Place; onClose: () => void }) {
   const { user } = useAuth();
   const [isFavorite, setIsFavorite] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [currentImageIndex, setCurrentImageIndex] = useState(0);
-
-  // Helper para mantener sincronizada la caché local de favoritos
-  const updateLocalFavoritesCache = (targetPlace: Place, shouldBeFav: boolean) => {
-    const savedFavorites: Place[] = JSON.parse(localStorage.getItem(LOCAL_FAVS_KEY) || '[]');
-    let updated: Place[];
-    if (shouldBeFav) {
-      const exists = savedFavorites.some((fav) => fav.id.toString() === targetPlace.id.toString());
-      updated = exists ? savedFavorites : [...savedFavorites, targetPlace];
-    } else {
-      updated = savedFavorites.filter((fav) => fav.id.toString() !== targetPlace.id.toString());
-    }
-    localStorage.setItem(LOCAL_FAVS_KEY, JSON.stringify(updated));
-  };
+  const [imageIndex, setImageIndex] = useState(0);
+  const [needsLogin, setNeedsLogin] = useState(false);
 
   useEffect(() => {
-    if (!place) return;
-    setCurrentImageIndex(0);
+    // Caché local primero (respuesta instantánea y modo offline), luego la nube.
+    setIsFavorite(readLocalFavorites().some((fav) => String(fav.id) === String(place.id)));
+    if (!user?.uid || !navigator.onLine) return;
 
-    async function checkFavoriteStatus() {
-      // Primero leemos caché local para respuesta instantánea (y modo offline)
-      const savedFavorites: Place[] = JSON.parse(localStorage.getItem(LOCAL_FAVS_KEY) || '[]');
-      const localMatch = savedFavorites.some((fav) => fav.id.toString() === place?.id?.toString());
-      setIsFavorite(localMatch);
-
-      if (!user?.uid || !place || !navigator.onLine) return;
-
-      try {
-        const userFavs = await favoritesService.getUserFavorites(user.uid);
-        const cloudMatch = userFavs.some((fav: any) => fav.id === place?.id?.toString());
-        setIsFavorite(cloudMatch);
-      } catch (err) {
-        console.error('Error al verificar favorito:', err);
-      }
-    }
-
-    checkFavoriteStatus();
+    let cancelled = false;
+    favoritesService
+      .getUserFavorites(user.uid)
+      .then((favs) => {
+        if (!cancelled) setIsFavorite(favs.some((fav) => fav.id === String(place.id)));
+      })
+      .catch((err) => console.error('Error al verificar favorito:', err));
+    return () => {
+      cancelled = true;
+    };
   }, [place, user]);
 
-  if (!place) return null;
+  // Escape cierra la ficha.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-  const placeImages = getPlaceImages(place);
+  const images = getPlaceImages(place);
+  const meta = CATEGORY_META[place.category] ?? CATEGORY_META.other;
 
   const toggleFavorite = async () => {
     if (!user?.uid) {
-      alert('Debes iniciar sesión para guardar favoritos en tu cuenta.');
+      setNeedsLogin(true);
       return;
     }
 
-    const newFavoriteState = !isFavorite;
-    const placeIdStr = place.id.toString();
-    const placePayload = {
-      name: place.name,
-      category: place.category,
-      description: place.description || '',
-      location: place.address || 'Tlaxcala',
-      address: place.address || 'Tlaxcala',
-      lat: place.lat,
-      lon: place.lon,
-      type: 'place',
-      rating: 4.8,
-    };
+    const next = !isFavorite;
+    const placeId = String(place.id);
+    setIsFavorite(next);
+    updateLocalFavoritesCache(place, next);
 
-    // 1. Actualización inmediata en UI y caché local
-    setIsFavorite(newFavoriteState);
-    updateLocalFavoritesCache(place, newFavoriteState);
-
-    // 2. Si NO hay internet, encolamos para subir cuando regrese la conexión
-    if (!navigator.onLine) {
-      if (newFavoriteState) {
-        offlineQueueService.enqueue({
-          type: 'ADD_FAVORITE',
-          userId: user.uid,
-          payload: { placeId: placeIdStr, placeData: placePayload },
-        });
-      } else {
-        offlineQueueService.enqueue({
-          type: 'REMOVE_FAVORITE',
-          userId: user.uid,
-          payload: { placeId: placeIdStr },
-        });
-      }
-      return;
-    }
-
-    // 3. Si HAY internet, intentamos guardar directo en Firestore (y si falla por red, encolamos)
     try {
-      if (newFavoriteState) {
-        await favoritesService.addFavorite(user.uid, placeIdStr, placePayload);
-      } else {
-        await favoritesService.removeFavorite(user.uid, placeIdStr);
-      }
+      await offlineQueueService.runOrEnqueue(
+        next
+          ? {
+              type: 'ADD_FAVORITE',
+              userId: user.uid,
+              payload: {
+                placeId,
+                placeData: {
+                  name: place.name,
+                  category: place.category,
+                  description: place.description || '',
+                  location: place.address || 'Tlaxcala',
+                  address: place.address || 'Tlaxcala',
+                  lat: place.lat,
+                  lon: place.lon,
+                  type: 'place',
+                },
+              },
+            }
+          : { type: 'REMOVE_FAVORITE', userId: user.uid, payload: { placeId } }
+      );
     } catch (err) {
-      console.error('Sin conexión estable, encolando acción para sincronizar después:', err);
-      if (newFavoriteState) {
-        offlineQueueService.enqueue({
-          type: 'ADD_FAVORITE',
-          userId: user.uid,
-          payload: { placeId: placeIdStr, placeData: placePayload },
-        });
-      } else {
-        offlineQueueService.enqueue({
-          type: 'REMOVE_FAVORITE',
-          userId: user.uid,
-          payload: { placeId: placeIdStr },
-        });
-      }
+      console.error('No se pudo guardar el favorito:', err);
+      setIsFavorite(!next);
+      updateLocalFavoritesCache(place, !next);
     }
   };
 
   const handleShare = async () => {
-    const shareData = {
-      title: place.name,
-      text: `¡Mira este lugar en Tlaxcala!: ${place.name}`,
-      url: window.location.href,
-    };
-
+    const url = `${window.location.origin}/explore?lat=${place.lat}&lon=${place.lon}`;
     if (navigator.share) {
       try {
-        await navigator.share(shareData);
-      } catch (err) {
-        console.log('Error al compartir:', err);
+        await navigator.share({ title: place.name, text: `${place.name} · Tlaxcala`, url });
+      } catch {
+        /* el usuario canceló */
       }
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      return;
     }
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
-  const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}`;
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}`;
 
   return (
-    <div className="absolute bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-80 bg-slate-950/95 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-800 p-4 z-[9999] transition-all duration-300 text-slate-200 overflow-hidden">
-      {/* Galería de Imágenes Dinámica */}
-      <div className="relative w-full h-36 rounded-xl overflow-hidden mb-3 bg-slate-900">
+    <motion.aside
+      role="dialog"
+      aria-label={place.name}
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 24 }}
+      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+      className="absolute inset-x-3 bottom-3 z-[1100] overflow-hidden rounded-3xl border border-white/10 bg-slate-950/95 backdrop-blur-xl md:inset-x-auto md:bottom-6 md:left-6 md:w-[360px]"
+    >
+      <div className="relative aspect-[16/9] bg-slate-900">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={placeImages[currentImageIndex] || placeImages[0]}
-          alt={place.name}
-          className="w-full h-full object-cover transition-all duration-300"
+          src={images[imageIndex] || images[0]}
+          alt=""
+          className="h-full w-full object-cover"
           onError={(e) => {
-            (e.target as HTMLImageElement).src =
-              'https://images.unsplash.com/photo-1512813195386-6cf811ad3542?auto=format&fit=crop&w=600&q=80';
+            (e.target as HTMLImageElement).src = FALLBACK_IMAGE;
           }}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
-
-        {placeImages.length > 1 && (
-          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
-            {placeImages.map((_, idx) => (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar"
+          className="absolute right-3 top-3 rounded-full bg-slate-950/70 p-2 text-slate-200 backdrop-blur-md transition-colors hover:bg-slate-950 hover:text-white cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+        {images.length > 1 && (
+          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
+            {images.map((_, idx) => (
               <button
                 key={idx}
-                onClick={() => setCurrentImageIndex(idx)}
-                className={`w-2 h-2 rounded-full transition-all cursor-pointer ${
-                  currentImageIndex === idx ? 'bg-sky-400 w-4' : 'bg-white/50'
-                }`}
+                type="button"
+                onClick={() => setImageIndex(idx)}
+                aria-label={`Imagen ${idx + 1}`}
+                className={cn(
+                  'h-1.5 rounded-full transition-all duration-300 cursor-pointer',
+                  imageIndex === idx ? 'w-5 bg-white' : 'w-1.5 bg-white/50'
+                )}
               />
             ))}
           </div>
         )}
+      </div>
 
-        {/* Botones de Acción Superiores */}
-        <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
-          <button
-            onClick={handleShare}
-            className="p-1.5 rounded-full bg-slate-950/60 backdrop-blur-md border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer"
-            title="Compartir"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
-          </button>
+      <div className="p-5">
+        <p className="flex items-center gap-1.5 text-xs text-slate-500">
+          <meta.icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+          {meta.label}
+          {place.municipality ? ` · ${place.municipality}` : ''}
+        </p>
+        <h2 className="mt-1.5 text-lg font-medium leading-snug tracking-tight text-slate-50">{place.name}</h2>
+        {place.description && (
+          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-400">{place.description}</p>
+        )}
 
+        <ul className="mt-4 space-y-2 text-[13px] text-slate-400">
+          {place.address && (
+            <li className="flex items-start gap-2">
+              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" />
+              <span className="line-clamp-1">{place.address}</span>
+            </li>
+          )}
+          {place.phone && (
+            <li className="flex items-center gap-2">
+              <Phone className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+              <a href={`tel:${place.phone}`} className="hover:text-slate-200">
+                {place.phone}
+              </a>
+            </li>
+          )}
+          {place.website && (
+            <li className="flex items-center gap-2">
+              <Globe className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+              <a href={place.website} target="_blank" rel="noopener noreferrer" className="truncate hover:text-slate-200">
+                {place.website.replace(/^https?:\/\//, '')}
+              </a>
+            </li>
+          )}
+        </ul>
+
+        {needsLogin && (
+          <p className="mt-4 text-[13px] text-amber-300/90">Inicia sesión para guardar lugares en tu cuenta.</p>
+        )}
+
+        <div className="mt-5 flex items-center gap-2">
+          <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className={buttonClasses('primary', 'md', 'flex-1')}>
+            <Navigation className="h-4 w-4" /> Cómo llegar
+          </a>
           <button
+            type="button"
             onClick={toggleFavorite}
-            className={`p-1.5 rounded-full backdrop-blur-md border transition cursor-pointer ${
-              isFavorite
-                ? 'bg-rose-500/20 border-rose-500/40 text-rose-500'
-                : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:text-white'
-            }`}
-            title="Guardar en favoritos"
+            aria-pressed={isFavorite}
+            aria-label={isFavorite ? 'Quitar de guardados' : 'Guardar'}
+            className={buttonClasses('secondary', 'icon', cn('h-10 w-10', isFavorite && 'border-rose-400/30 text-rose-300'))}
           >
-            <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-rose-500' : ''}`} />
+            <motion.span key={String(isFavorite)} initial={{ scale: 0.7 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 600, damping: 18 }}>
+              <Heart className={cn('h-4 w-4', isFavorite && 'fill-current')} strokeWidth={1.75} />
+            </motion.span>
           </button>
-
           <button
-            onClick={onClose}
-            className="p-1.5 rounded-full bg-slate-950/60 backdrop-blur-md border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer"
+            type="button"
+            onClick={handleShare}
+            aria-label="Compartir"
+            className={buttonClasses('secondary', 'icon', 'h-10 w-10')}
           >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            {copied ? <Check className="h-4 w-4 text-emerald-300" /> : <Share2 className="h-4 w-4" strokeWidth={1.75} />}
           </button>
         </div>
       </div>
-
-      {/* Categoría y Título */}
-      <div className="flex items-center gap-2 mb-1">
-        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-950 text-sky-400 border border-sky-900/60">
-          {place.category}
-        </span>
-      </div>
-
-      <h3 className="font-black text-base text-white leading-tight mb-1">
-        {place.name}
-      </h3>
-
-      <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-        {place.description}
-      </p>
-
-      {/* Dirección */}
-      {place.address && (
-        <div className="mt-2 flex items-start gap-1.5 text-xs text-slate-300">
-          <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
-          <span className="truncate">{place.address}</span>
-        </div>
-      )}
-
-      {/* Botón Cómo Llegar */}
-      <div className="mt-3 pt-2 border-t border-slate-900">
-        <a
-          href={googleMapsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold py-2 rounded-full transition shadow-lg shadow-sky-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
-        >
-          <Navigation className="w-3.5 h-3.5" /> Cómo llegar
-        </a>
-      </div>
-    </div>
+    </motion.aside>
   );
 }
