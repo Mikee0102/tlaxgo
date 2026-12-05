@@ -3,7 +3,7 @@ import { kvGet, kvSet } from '@/lib/kvStore';
 
 const TLAXCALA_BBOX = '19.1000,-98.5000,19.6000,-97.9000';
 
-const TLAXCALA_MUNICIPALITIES: { name: string; lat: number; lon: number }[] = [
+export const TLAXCALA_MUNICIPALITIES: { name: string; lat: number; lon: number }[] = [
   { name: 'Acuamanala de Miguel Hidalgo', lat: 19.2225, lon: -98.2014 },
   { name: 'Amaxac de Guerrero', lat: 19.3497, lon: -98.1694 },
   { name: 'Apetatitlán de Antonio Carvajal', lat: 19.3458, lon: -98.1917 },

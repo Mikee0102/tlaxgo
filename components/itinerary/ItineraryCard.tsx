@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Heart, Pencil, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronDown, Heart, Lightbulb, MapPin, Pencil, Trash2 } from 'lucide-react';
 
 import { Activity, DayItinerary, Itinerary } from '@/types/itinerary';
 import { buttonClasses } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
+import { DIFFICULTY_LABELS } from '@/data/itinerarios';
 
 interface Props {
   itinerary: Itinerary;
@@ -40,8 +42,26 @@ export default function ItineraryCard({ itinerary, isAdmin, onToggleFavorite, on
     dateRange || null,
   ].filter(Boolean);
 
+  const details = [
+    itinerary.difficulty ? DIFFICULTY_LABELS[itinerary.difficulty] : null,
+    itinerary.budget_mxn ? `~$${itinerary.budget_mxn.toLocaleString('es-MX')} por persona` : null,
+    itinerary.municipalities?.length ? itinerary.municipalities.join(', ') : null,
+  ].filter(Boolean);
+
   return (
-    <article className="group flex h-full flex-col rounded-2xl border border-white/[0.07] p-6 transition-colors duration-300 hover:border-white/[0.12]">
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-white/[0.07] p-6 transition-colors duration-300 hover:border-white/[0.12]">
+      {itinerary.cover_image && (
+        <div className="relative -mx-6 -mt-6 mb-5 aspect-[16/7] overflow-hidden bg-white/[0.02]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={itinerary.cover_image}
+            alt=""
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-700 ease-out-soft group-hover:scale-[1.03]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
+        </div>
+      )}
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[13px] text-slate-500">{meta.join(' · ')}</p>
@@ -74,6 +94,18 @@ export default function ItineraryCard({ itinerary, isAdmin, onToggleFavorite, on
         <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-slate-400">{itinerary.description}</p>
       )}
 
+      {details.length > 0 && <p className="mt-3 text-[13px] text-slate-500">{details.join(' · ')}</p>}
+
+      {itinerary.tags && itinerary.tags.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          {itinerary.tags.map((tag) => (
+            <span key={tag} className="rounded-full px-2.5 py-0.5 text-xs text-slate-400 ring-1 ring-inset ring-white/10">
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+
       <AnimatePresence initial={false}>
         {expanded && days.length > 0 && (
           <motion.div
@@ -99,7 +131,26 @@ export default function ItineraryCard({ itinerary, isAdmin, onToggleFavorite, on
                           <li key={item.id || iIdx} className="relative flex items-baseline gap-4 text-sm">
                             <span className="absolute -left-[23.5px] top-[7px] h-[6px] w-[6px] rounded-full bg-slate-950 ring-1 ring-sky-400/70" />
                             <span className="w-11 shrink-0 font-mono text-xs tabular-nums text-slate-500">{time || '—'}</span>
-                            <span className="min-w-0 flex-1 text-slate-300">{item.title}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="text-slate-300">{item.title}</span>
+                              {item.place && (
+                                <Link
+                                  href={`/explore?lat=${item.place.lat}&lon=${item.place.lon}&q=${encodeURIComponent(item.place.name)}`}
+                                  className="mt-0.5 flex w-fit items-center gap-1 text-xs text-slate-500 transition-colors hover:text-sky-300"
+                                >
+                                  <MapPin className="h-3 w-3" />
+                                  {item.place.category !== 'municipality' && item.place.municipality
+                                    ? item.place.municipality
+                                    : 'Ver en el mapa'}
+                                </Link>
+                              )}
+                              {item.notes && (
+                                <span className="mt-1 flex gap-1.5 text-xs leading-relaxed text-amber-200/70">
+                                  <Lightbulb className="mt-0.5 h-3 w-3 shrink-0" />
+                                  {item.notes}
+                                </span>
+                              )}
+                            </span>
                             {item.duration_minutes ? (
                               <span className="shrink-0 text-xs tabular-nums text-slate-600">{item.duration_minutes} min</span>
                             ) : null}
