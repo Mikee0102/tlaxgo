@@ -1,8 +1,9 @@
 rules_version = '2';
 
-// Reglas de seguridad de Firestore para Tlax.go.
-// Publicar con:  firebase deploy --only firestore:rules
-// (o pegarlas en Firebase Console > Firestore > Reglas).
+// Reglas de Firestore COMPARTIDAS por la app móvil (tlaxgomobil) y la PWA (tlaxgo).
+// Las dos apps usan el mismo proyecto de Firebase (tlaxgo-e8a0d), así que este
+// archivo debe ser idéntico en los dos repositorios. Publicar con:
+//   firebase deploy --only firestore:rules
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -14,38 +15,49 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    // Admin: rol en el perfil (como la PWA), claim del token o la cuenta
+    // administradora original.
     function isAdmin() {
-      return signedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      return signedIn() && (
+        request.auth.uid == 'zF3VlnHCltQnsped1wXfmIaMiZo1' ||
+        request.auth.token.get('role', '') == 'admin' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin'
+      );
     }
 
-    // Catálogo de itinerarios oficiales: lo leen todos los usuarios con sesión,
-    // pero solo un administrador puede crear, editar o borrar.
+    // Catálogo de itinerarios oficiales: lo leen los usuarios con sesión,
+    // solo un administrador puede crear, editar o borrar.
     match /itineraries/{itineraryId} {
       allow read: if signedIn();
       allow create: if isAdmin() && request.resource.data.userId == request.auth.uid;
       allow update, delete: if isAdmin();
     }
 
-    // Perfil del usuario. Nadie puede asignarse el rol de administrador a sí mismo.
+    // Perfil del usuario. Nadie puede asignarse el rol de administrador.
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
+      // La PWA y la app escriben campos distintos (bio, location, lastLogin,
+      // termsAcceptedAt...), así que solo se bloquea el campo 'role'.
       allow create: if isOwner(uid) && !request.resource.data.keys().hasAny(['role']);
       allow update: if isAdmin()
         || (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));
       allow delete: if false;
 
-      // Datos privados del usuario: favoritos de lugares y de itinerarios.
+      // Datos privados: favorites (lugares) e itinerary_favorites (itinerarios).
       match /{subcollection=**} {
         allow read, write: if isOwner(uid);
       }
     }
 
-    // Colecciones de contenido público administradas por el equipo.
+    // Contenido público administrado por el equipo.
     match /places/{placeId} {
       allow read: if true;
       allow write: if isAdmin();
+
+      match /reviews/{reviewId} {
+        allow read: if true;
+        allow create, update, delete: if signedIn() && request.auth.uid == reviewId;
+      }
     }
 
     match /events/{eventId} {
