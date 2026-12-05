@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, CloudOff, RefreshCw, X } from 'lucide-react';
 
 import { offlineQueueService, QUEUE_EVENT } from '@/services/offlineQueue.service';
-import { useAuth } from '@/providers/auth-provider';
+import { useAuth } from '@/providers/AuthProvider';
 
 type Notice =
   | { kind: 'offline'; pending: number }

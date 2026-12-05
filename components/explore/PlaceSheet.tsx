@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Globe, Heart, MapPin, Navigation, Phone, Share2, X } from 'lucide-react';
 
 import { Place } from '@/types/place';
-import { getPlaceImages } from '@/utils/imageHelper';
+import { getPlaceImages } from '@/lib/imageHelper';
 import { useAuth } from '@/hooks/useAuth';
 import { favoritesService } from '@/services/favorites.service';
 import { offlineQueueService } from '@/services/offlineQueue.service';
@@ -19,8 +19,7 @@ interface PlaceCardProps {
 }
 
 const LOCAL_FAVS_KEY = 'tlaxgo_favorites';
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1512813195386-6cf811ad3542?auto=format&fit=crop&w=600&q=80';
+const FALLBACK_IMAGE = '/hero.jpg';
 
 function readLocalFavorites(): Place[] {
   try {

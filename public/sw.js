@@ -1,5 +1,5 @@
-/* Service worker de Tlax.go (escrito a mano; next-pwa no se ejecuta con Turbopack). */
-const CACHE_VERSION = 'v6';
+/* Service worker de Tlax.go (escrito a mano y registrado en components/pwa/ServiceWorkerRegister.tsx). */
+const CACHE_VERSION = 'v7';
 const PAGES_CACHE = `tlaxgo-pages-${CACHE_VERSION}`;
 const ASSETS_CACHE = `tlaxgo-assets-${CACHE_VERSION}`;
 const OFFLINE_URL = '/offline.html';

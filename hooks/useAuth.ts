@@ -1,6 +1,6 @@
 'use client';
 
-import { useAuth as useAuthContext } from '@/providers/auth-provider';
+import { useAuth as useAuthContext } from '@/providers/AuthProvider';
 import { auth } from '@/lib/firebase/config';
 import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { profileService } from '@/services/profile.service';

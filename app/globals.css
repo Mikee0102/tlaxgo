@@ -64,6 +64,11 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 }
 
 /* Leaflet con la misma piel que la app. */
+/* Mapa base oscuro: OpenStreetMap invertido y llevado al tono slate del sitio (sin API key). */
+.tlaxgo-tiles-dark {
+  filter: invert(1) hue-rotate(180deg) grayscale(0.55) brightness(0.82) contrast(0.92) saturate(0.8);
+}
+
 .leaflet-container {
   background: #0f172a;
   font-family: var(--font-sans);

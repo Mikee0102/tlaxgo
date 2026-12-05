@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, Compass, Heart, Map, Plus, Route, Settings2 } from 'lucide-react';
 
-import { useAuth } from '@/providers/auth-provider';
+import { useAuth } from '@/providers/AuthProvider';
 import { profileService } from '@/services/profile.service';
 import { Itinerary } from '@/types/itinerary';
-import StatsRow from '@/components/dashborad/statscard';
+import StatsRow from '@/components/dashboard/StatsRow';
 import Container from '@/components/shared/Container';
 import PageHeader from '@/components/shared/PageHeader';
 import Reveal from '@/components/shared/Reveal';

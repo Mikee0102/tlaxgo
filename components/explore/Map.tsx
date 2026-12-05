@@ -11,18 +11,15 @@ import { cn } from '@/lib/cn';
 
 type TileProvider = 'dark' | 'standard' | 'satellite';
 
-const TILE_LAYERS: Record<TileProvider, { label: string; url: string; attribution: string }> = {
-  dark: {
-    label: 'Oscuro',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  },
-  standard: {
-    label: 'Estándar',
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  },
+// Los mapas de CARTO (dark_all) ya piden API key y solo devolvían "API KEY REQUIRED", por eso el
+// mapa no cargaba en producción. Ahora todo sale de OpenStreetMap; el modo oscuro es el mismo
+// mapa con un filtro CSS (.tlaxgo-tiles-dark en app/globals.css), así no depende de ninguna llave.
+const OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+
+const TILE_LAYERS: Record<TileProvider, { label: string; url: string; attribution: string; className?: string }> = {
+  dark: { label: 'Oscuro', url: OSM_URL, attribution: OSM_ATTRIBUTION, className: 'tlaxgo-tiles-dark' },
+  standard: { label: 'Estándar', url: OSM_URL, attribution: OSM_ATTRIBUTION },
   satellite: {
     label: 'Satélite',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -131,6 +128,8 @@ export default function Map({ places, selectedPlace, onSelectPlace, fitKey }: Ma
           key={currentLayer}
           url={TILE_LAYERS[currentLayer].url}
           attribution={TILE_LAYERS[currentLayer].attribution}
+          className={TILE_LAYERS[currentLayer].className}
+          maxZoom={19}
         />
 
         <MapController center={mapCenter} fitPlaces={places} fitKey={fitKey} />

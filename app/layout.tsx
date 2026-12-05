@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Instrument_Serif } from "next/font/google";
 
-import { AuthProvider } from "@/providers/auth-provider";
-import ServiceWorkerRegister from "@/components/PWA/ServiceWorkerRegister";
-import NetworkStatusBanner from "@/components/PWA/NetworkStatusBanner";
+import { AuthProvider } from "@/providers/AuthProvider";
+import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
+import NetworkStatusBanner from "@/components/pwa/NetworkStatus";
 import { BRAND } from "@/lib/brand";
 import "./globals.css";
 

@@ -1,12 +1,7 @@
 import type { NextConfig } from "next";
 
-const withPWA = require("next-pwa")({
-  dest: "public",
-  register: true,
-  skipWaiting: true,
-  disable: process.env.NODE_ENV === "development", // Evita caché molesto mientras desarrollas
-});
-
+// El service worker es public/sw.js (escrito a mano) y se registra en
+// components/pwa/ServiceWorkerRegister.tsx, así que no hace falta next-pwa.
 const nextConfig: NextConfig = {
   reactCompiler: true,
 
@@ -17,4 +12,4 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.56.1", "localhost:3000"],
 };
 
-export default withPWA(nextConfig);
+export default nextConfig;

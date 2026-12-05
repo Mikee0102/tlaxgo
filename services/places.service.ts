@@ -104,7 +104,7 @@ function mapOsmTagToCategory(tags: Record<string, string>): PlaceCategory {
 }
 
 const PLACES_CACHE_KEY = 'overpass-places-v1';
-const NETWORK_TIMEOUT_MS = 20_000;
+const NETWORK_TIMEOUT_MS = 25_000;
 
 export type PlacesSource = 'network' | 'cache' | 'fallback';
 
@@ -156,6 +156,43 @@ async function readCachedPlaces(): Promise<CachedPlaces | undefined> {
   return cached && Array.isArray(cached.places) && cached.places.length > 0 ? cached : undefined;
 }
 
+// El servidor principal de Overpass a veces tarda más de 20 s; se consulta junto con un espejo
+// y se usa la primera respuesta válida (la otra se cancela).
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+
+async function fetchOverpassWithMirrors(query: string): Promise<{ elements?: unknown[] }> {
+  const controllers = OVERPASS_ENDPOINTS.map(() => new AbortController());
+  const timeout = setTimeout(() => controllers.forEach((c) => c.abort()), NETWORK_TIMEOUT_MS);
+  try {
+    return await Promise.any(
+      OVERPASS_ENDPOINTS.map(async (endpoint, i) => {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(query)}`,
+          signal: controllers[i].signal,
+        });
+        if (!response.ok) throw new Error(`Overpass (${endpoint}) respondió ${response.status}`);
+        const data = await response.json(); // Los espejos caídos responden HTML: aquí falla y se descarta.
+        if (!Array.isArray(data?.elements)) throw new Error(`Overpass (${endpoint}) sin datos`);
+        controllers.forEach((c, j) => j !== i && c.abort());
+        return data as { elements: unknown[] };
+      })
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/** Última copia guardada, para pintar el mapa al instante mientras se consulta Overpass. */
+export async function getCachedPlaces(): Promise<PlacesResult | undefined> {
+  const cached = await readCachedPlaces().catch(() => undefined);
+  return cached ? { places: cached.places, source: 'cache', savedAt: cached.savedAt } : undefined;
+}
+
 /**
  * Obtiene los atractivos de Tlaxcala.
  * 1. Con red: consulta Overpass y guarda la respuesta en IndexedDB.
@@ -179,13 +216,8 @@ export async function loadPlaces(): Promise<PlacesResult> {
       );
       out center;
     `;
-    const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
-
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS) });
-      if (!response.ok) throw new Error(`Overpass respondió ${response.status}`);
-
-      const data = await response.json();
+      const data = await fetchOverpassWithMirrors(query);
       const places = Array.isArray(data.elements) ? mapOverpassElements(data.elements) : [];
 
       if (places.length > 0) {
@@ -204,11 +236,6 @@ export async function loadPlaces(): Promise<PlacesResult> {
   }
 
   return { places: getFallbackPlaces(), source: 'fallback' };
-}
-
-/** Compatibilidad con el código anterior: devuelve solo la lista. */
-export async function fetchPlacesFromOverpass(): Promise<Place[]> {
-  return (await loadPlaces()).places;
 }
 
 function getFallbackPlaces(): Place[] {

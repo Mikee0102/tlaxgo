@@ -6,14 +6,14 @@ import dynamic from 'next/dynamic';
 import { CloudOff, History } from 'lucide-react';
 
 import { Place } from '@/types/place';
-import { loadPlaces, PlacesSource } from '@/services/places.service';
-import SearchBar from '@/components/map/SearchBar';
-import Filters from '@/components/map/Filters';
-import PlaceCard from '@/components/map/PlaceCard';
-import { FilterId } from '@/components/map/categories';
+import { getCachedPlaces, loadPlaces, PlacesSource } from '@/services/places.service';
+import SearchBar from '@/components/explore/SearchBar';
+import Filters from '@/components/explore/CategoryFilters';
+import PlaceCard from '@/components/explore/PlaceSheet';
+import { FilterId } from '@/components/explore/categories';
 import PageLoader from '@/components/ui/Loader';
 
-const Map = dynamic(() => import('@/components/map/Map'), {
+const Map = dynamic(() => import('@/components/explore/Map'), {
   ssr: false,
   loading: () => <PageLoader className="h-full min-h-0" label="Preparando el mapa…" />,
 });
@@ -59,6 +59,13 @@ function ExploreContent() {
     let cancelled = false;
     (async () => {
       setIsLoading(true);
+      // Pinta primero la copia guardada (si hay) y luego la reemplaza con datos frescos.
+      const cached = await getCachedPlaces();
+      if (cached && !cancelled) {
+        setAllPlaces(cached.places);
+        setSource('network');
+        setIsLoading(false);
+      }
       const result = await loadPlaces();
       if (cancelled) return;
       setAllPlaces(result.places);
@@ -131,7 +138,7 @@ function ExploreContent() {
               ) : (
                 <>
                   <CloudOff className="h-3.5 w-3.5 text-amber-300" strokeWidth={1.75} />
-                  Sin conexión: solo algunos lugares disponibles
+                  No se pudieron cargar todos los lugares; mostramos algunos
                 </>
               )}
             </p>

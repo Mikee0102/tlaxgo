@@ -8,7 +8,7 @@ import { ArrowUpRight, Heart } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { favoritesService } from '@/services/favorites.service';
 import { offlineQueueService } from '@/services/offlineQueue.service';
-import { CATEGORY_META } from '@/components/map/categories';
+import { CATEGORY_META } from '@/components/explore/categories';
 import Container from '@/components/shared/Container';
 import PageHeader from '@/components/shared/PageHeader';
 import EmptyState from '@/components/shared/EmptyState';
