@@ -18,13 +18,13 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ['travel', 'navigation'],
     icons: [
       {
-        src: '/icons/icon1.png',
+        src: '/icons/Icon1.png',
         sizes: '192x192',
         type: 'image/png',
         purpose: 'any',
       },
       {
-        src: '/icons/icon2.png',
+        src: '/icons/Icon2.png',
         sizes: '512x512',
         type: 'image/png',
         purpose: 'any',

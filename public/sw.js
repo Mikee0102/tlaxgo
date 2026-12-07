@@ -19,8 +19,8 @@ const PRECACHE_PAGES = [
 const PRECACHE_ASSETS = [
   OFFLINE_URL,
   '/manifest.webmanifest',
-  '/icons/icon1.png',
-  '/icons/icon2.png',
+  '/icons/Icon1.png',
+  '/icons/Icon2.png',
   '/hero.jpg',
 ];
 

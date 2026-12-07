@@ -6,7 +6,7 @@ export default function Logo({ className, showName = true }: { className?: strin
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       <Image
-        src="/icons/icon1.png"
+        src="/icons/Icon1.png"
         alt=""
         width={28}
         height={28}

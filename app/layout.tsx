@@ -35,8 +35,8 @@ export const metadata: Metadata = {
     title: BRAND.name,
   },
   icons: {
-    icon: "/icons/icon1.png",
-    apple: "/icons/icon1.png",
+    icon: "/icons/icon.png",
+    apple: "/icons/Icon1.png",
   },
 };
 
