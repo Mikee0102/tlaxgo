@@ -35,8 +35,11 @@ export const metadata: Metadata = {
     title: BRAND.name,
   },
   icons: {
-    icon: "/icons/icon.png",
-    apple: "/icons/Icon1.png",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icons/tlaxgo-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: "/icons/apple-touch-icon.png",
   },
 };
 

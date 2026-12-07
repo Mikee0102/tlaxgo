@@ -1,5 +1,5 @@
 /* Service worker de Tlax.go (escrito a mano y registrado en components/pwa/ServiceWorkerRegister.tsx). */
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v8';
 const PAGES_CACHE = `tlaxgo-pages-${CACHE_VERSION}`;
 const ASSETS_CACHE = `tlaxgo-assets-${CACHE_VERSION}`;
 const OFFLINE_URL = '/offline.html';
@@ -19,8 +19,8 @@ const PRECACHE_PAGES = [
 const PRECACHE_ASSETS = [
   OFFLINE_URL,
   '/manifest.webmanifest',
-  '/icons/Icon1.png',
-  '/icons/Icon2.png',
+  '/icons/tlaxgo-192.png',
+  '/icons/tlaxgo-512.png',
   '/hero.jpg',
 ];
 
